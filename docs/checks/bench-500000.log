@@ -1,0 +1,98 @@
+[2026-12-06T13:33:49Z] ===== size=500000 =====
+[2026-12-06T13:34:00Z] phase=generate rows=500000 seconds=10.87
+[2026-12-06T13:34:01Z] phase=schema tables=events,daily_rollup partitions=8
+[2026-12-06T13:34:03Z] phase=api_ingest endpoint=/v1/events/batch concurrency=50 batch=250 requests=2000 service=child_process
+[2026-12-06T13:34:03Z] metric api_batch_size=250
+[2026-12-06T13:36:13Z] metric api_requests=2000
+[2026-12-06T13:36:13Z] metric api_accept_rps=136.7
+[2026-12-06T13:36:13Z] metric api_accept_events_per_s=34174
+[2026-12-06T13:36:13Z] metric api_p50_ms=361.4
+[2026-12-06T13:36:13Z] metric api_p95_ms=514.4
+[2026-12-06T13:36:13Z] metric api_p99_ms=582.5
+[2026-12-06T13:36:13Z] metric api_errors=0
+[2026-12-06T13:36:13Z] metric api_drain_s=113.02
+[2026-12-06T13:36:13Z] metric api_e2e_events_per_s=3917
+[2026-12-06T13:36:13Z] metric api_flushes=101
+[2026-12-06T13:36:13Z] metric api_flush_avg_ms=1265.1
+[2026-12-06T13:36:13Z] metric api_flush_rows_avg=4950
+[2026-12-06T13:36:13Z] metric api_pipeline_errors=0
+[2026-12-06T13:36:14Z] metric rows_stored=500000
+[2026-12-06T13:36:14Z] check api_rows_match=pass (500000 stored vs 500000 sent)
+[2026-12-06T13:36:14Z] check api_p95_target=fail (514.4 ms vs 200 ms)
+[2026-12-06T13:36:15Z] phase=api_ingest_sync endpoint=/v1/events/batch-sync concurrency=50 sample_rows=25000 batch=250 requests=100
+[2026-12-06T13:36:20Z] metric sync_requests=100
+[2026-12-06T13:36:20Z] metric sync_rps=21.4
+[2026-12-06T13:36:20Z] metric sync_p50_ms=1697.8
+[2026-12-06T13:36:20Z] metric sync_p95_ms=3485.8
+[2026-12-06T13:36:20Z] metric sync_errors=0
+[2026-12-06T13:36:20Z] metric rows_stored_after_sync=25000
+[2026-12-06T13:36:20Z] check sync_rows_match=pass (25000 stored vs 25000 sampled)
+[2026-12-06T13:36:21Z] phase=copy_direct rows=500000
+[2026-12-06T13:37:43Z] metric copy_direct_seconds=73.53
+[2026-12-06T13:37:43Z] metric copy_direct_csv_mb=120.9
+[2026-12-06T13:37:43Z] metric copy_direct_rows_per_s=6800
+[2026-12-06T13:37:43Z] metric copy_direct_mb_s=1.64
+[2026-12-06T13:37:43Z] check copy_direct_rows_match=pass (500000 stored vs 500000)
+[2026-12-06T13:37:44Z] phase=copy_merge rows=500000
+[2026-12-06T13:39:17Z] metric copy_merge_seconds=82.79
+[2026-12-06T13:39:17Z] metric copy_merge_csv_mb=120.9
+[2026-12-06T13:39:17Z] metric copy_merge_rows_per_s=6039
+[2026-12-06T13:39:17Z] metric copy_merge_mb_s=1.46
+[2026-12-06T13:39:17Z] metric copy_merge_inserted=500000
+[2026-12-06T13:39:17Z] check copy_merge_rows_match=pass (500000 stored vs 500000)
+[2026-12-06T13:39:17Z] phase=rollup days=7 group_by=day,contact,event_name
+[2026-12-06T13:39:20Z] metric rollup_seconds=1.52
+[2026-12-06T13:39:20Z] metric rollup_rows=123636
+[2026-12-06T13:39:20Z] metric rollup_expected_rows=123636
+[2026-12-06T13:39:20Z] check rollup_consistent=pass (123636 rows stored, 123636 expected)
+[2026-12-06T13:39:20Z] check rollup_event_total=pass (500000 events summed vs 500000)
+[2026-12-06T13:39:20Z] phase=query_p95 iterations=100 warmup=10
+[2026-12-06T13:39:55Z] metric query_contact_p50_ms=98.9
+[2026-12-06T13:39:55Z] metric query_contact_p95_ms=115.6
+[2026-12-06T13:39:55Z] metric query_contact_p99_ms=143.5
+[2026-12-06T13:39:55Z] metric query_event_p50_ms=201.4
+[2026-12-06T13:39:55Z] metric query_event_p95_ms=281.4
+[2026-12-06T13:39:55Z] metric query_event_p99_ms=333.4
+[2026-12-06T13:39:56Z] metric events_total_mb=281.6
+[2026-12-06T13:39:56Z] metric rollup_total_mb=25.2
+[2026-12-06T13:39:56Z] metric partitions=8
+[2026-12-06T13:39:57Z] plan_rollup Finalize Aggregate
+[2026-12-06T13:39:57Z] plan_rollup   ->  Gather
+[2026-12-06T13:39:57Z] plan_rollup         Workers Planned: 2
+[2026-12-06T13:39:57Z] plan_rollup         ->  Partial Aggregate
+[2026-12-06T13:39:57Z] plan_rollup               ->  Parallel Append
+[2026-12-06T13:39:57Z] plan_rollup                     ->  Parallel Seq Scan on events_p20261117 events_2
+[2026-12-06T13:39:57Z] plan_rollup                           Filter: ((deleted_at IS NULL) AND (occurred_at >= '2026-11-16 08:00:00+08'::timestamp with time zone) AND (occurred_at < '2026-11-17 08:00:00+08'::timestamp with time zone))
+[2026-12-06T13:39:57Z] plan_rollup                     ->  Parallel Seq Scan on events_p20261116 events_1
+[2026-12-06T13:39:57Z] plan_rollup                           Filter: ((deleted_at IS NULL) AND (occurred_at >= '2026-11-16 08:00:00+08'::timestamp with time zone) AND (occurred_at < '2026-11-17 08:00:00+08'::timestamp with time zone))
+[2026-12-06T13:39:57Z] plan_contact Limit
+[2026-12-06T13:39:57Z] plan_contact   ->  Merge Append
+[2026-12-06T13:39:57Z] plan_contact         Sort Key: events.occurred_at DESC
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261116_org_id_contact_id_occurred_at_idx on events_p20261116 events_1
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261117_org_id_contact_id_occurred_at_idx on events_p20261117 events_2
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261118_org_id_contact_id_occurred_at_idx on events_p20261118 events_3
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261119_org_id_contact_id_occurred_at_idx on events_p20261119 events_4
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261120_org_id_contact_id_occurred_at_idx on events_p20261120 events_5
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261121_org_id_contact_id_occurred_at_idx on events_p20261121 events_6
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_p20261122_org_id_contact_id_occurred_at_idx on events_p20261122 events_7
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_contact         ->  Index Scan using events_pdefault_org_id_contact_id_occurred_at_idx on events_pdefault events_8
+[2026-12-06T13:39:57Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+[2026-12-06T13:39:57Z] plan_event Aggregate
+[2026-12-06T13:39:57Z] plan_event   ->  Append
+[2026-12-06T13:39:57Z] plan_event         ->  Bitmap Heap Scan on events_p20261116 events_1
+[2026-12-06T13:39:57Z] plan_event               Recheck Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 08:00:00+08'::timestamp with time zone) AND (occurred_at < '2026-11-17 08:00:00+08'::timestamp with time zone) AND (deleted_at IS NULL))
+[2026-12-06T13:39:57Z] plan_event               ->  Bitmap Index Scan on events_p20261116_org_id_event_name_occurred_at_idx
+[2026-12-06T13:39:57Z] plan_event                     Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 08:00:00+08'::timestamp with time zone) AND (occurred_at < '2026-11-17 08:00:00+08'::timestamp with time zone))
+[2026-12-06T13:39:57Z] plan_event         ->  Bitmap Heap Scan on events_p20261117 events_2
+[2026-12-06T13:39:57Z] plan_event               Recheck Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 08:00:00+08'::timestamp with time zone) AND (occurred_at < '2026-11-17 08:00:00+08'::timestamp with time zone) AND (deleted_at IS NULL))
+[2026-12-06T13:39:57Z] plan_event               ->  Bitmap Index Scan on events_p20261117_org_id_event_name_occurred_at_idx
+[2026-12-06T13:39:57Z] plan_event                     Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 08:00:00+08'::timestamp with time zone) AND (occurred_at < '2026-11-17 08:00:00+08'::timestamp with time zone))
+[2026-12-06T13:39:57Z] check copy_merge_target=pass (6039 rows/s vs 5000)
+[2026-12-06T13:39:57Z] ===== size=500000 done in 367.58 s =====
