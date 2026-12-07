@@ -78,9 +78,17 @@ def _target_matrix(results: dict) -> list[dict]:
             )
         else:
             rollup_cells.append((item["size"], None))
+    cores = max(1, int(results["env"]["db_cpu_cores"] or 1))
+    per_core_target = results["targets"]["ingest_rows_per_s_per_core"]
+    core_cells = []
+    for item in results["sizes"]:
+        rows_per_core = item["metrics"]["copy_merge_rows_per_s"] / cores
+        core_cells.append((item["size"], rows_per_core >= per_core_target))
     rows = [
-        {"label": "采集接口 P95 < 200 ms（并发 50）", "cells": api_cells},
-        {"label": "COPY 入库 ≥ 5000 行/s", "cells": copy_cells},
+        {"label": "采集接口 P95 < 200 ms（并发 50，绝对阈值）", "cells": api_cells},
+        {"label": "COPY 入库 ≥ 5000 行/s（绝对阈值）", "cells": copy_cells},
+        {"label": "COPY 入库核归一（÷" + str(cores) + " 核 ≥ "
+                 + num(per_core_target) + " 行/s/核）", "cells": core_cells},
         {"label": "10 万条日汇总 < 60 s（只在该数据量判定）", "cells": rollup_cells},
         {"label": "参考：两类查询 P95 < 200 ms（工单未单列）", "cells": query_cells},
     ]
@@ -89,18 +97,22 @@ def _target_matrix(results: dict) -> list[dict]:
 
 def _env_table(results: dict) -> list[str]:
     env = results["env"]
+    cores = str(env["db_cpu_cores"]) if env["db_cpu_cores"] else "未声明"
+    mem = (fmt(env["db_mem_mb"] / 1024.0, 2) + " GiB（" + num(env["db_mem_mb"]) + " MiB）") if env["db_mem_mb"] else "未声明"
     return [
         "| 项目 | 实测值 |",
         "| --- | --- |",
-        "| 本机 CPU | " + env["cpu_label"] + "（" + str(env["physical_cores"]) + " 物理核 / " + str(env["logical_cores"]) + " 线程） |",
-        "| 本机内存 | " + fmt(env["ram_gb"], 1) + " GiB |",
-        "| 操作系统 | " + env["os"] + " |",
-        "| Python | " + env["python"] + " |",
-        "| 数据库 | PostgreSQL " + env["pg_version"] + " |",
-        "| shared_buffers | " + env["shared_buffers"] + " |",
-        "| max_connections | " + env["max_connections"] + " |",
-        "| 数据库位置 | " + env["db_location"] + " |",
-        "| 单次 SQL 往返 P50 | " + fmt(env["db_rtt_ms"], 1) + " ms |",
+        "| 数据库主机 CPU | " + cores + " vCPU（" + env["db_cpu_label"] + "，整机独占） |",
+        "| 数据库主机内存 | " + mem + " |",
+        "| 数据库主机系统 | " + env["db_os"] + " |",
+        "| 数据库 | PostgreSQL " + env["pg_version"] + "（shared_buffers " + env["shared_buffers"]
+        + "，max_connections " + env["max_connections"] + "） |",
+        "| 压测客户端 | " + env["cpu_label"] + "（" + str(env["physical_cores"]) + " 物理核 / "
+        + str(env["logical_cores"]) + " 线程，" + fmt(env["ram_gb"], 1) + " GiB，" + env["os"]
+        + "）；只负责施压，不是被测平台 |",
+        "| 网络路径 | " + env["network_path"] + " |",
+        "| 单次 SQL 往返 | P50 " + fmt(env["db_rtt_p50_ms"], 1) + " ms，P95 "
+        + fmt(env["db_rtt_p95_ms"], 1) + " ms（" + num(env["db_rtt_samples"]) + " 次 select 1） |",
         "| 基准数据库 | " + env["db_name"] + "（每个数据量开始前重建表） |",
         "| 事件时间窗 | 7 天，2026-11-16 起（全部为虚构时间） |",
         "| 维度规模 | 3 个组织、6 个站点、500 位联系人、12 个事件名 |",
@@ -109,19 +121,50 @@ def _env_table(results: dict) -> list[str]:
 
 def _target_machine_table(results: dict) -> list[str]:
     env = results["env"]
+    ref = results["targets"]["ref_cores"]
     return [
-        "| 维度 | 本机实测 | 目标机器 | 差异方向 |",
+        "| 维度 | 本次测试平台（实测） | 订单目标机器 | 关系 |",
         "| --- | --- | --- | --- |",
-        "| CPU | " + str(env["physical_cores"]) + " 核 / " + str(env["logical_cores"]) + " 线程 | 4 核 | 本机并行能力更强，聚合与并发压测偏乐观 |",
-        "| 内存 | " + fmt(env["ram_gb"], 1) + " GiB | 8 GiB | 本机可容纳整批数据于内存，目标机需更早分批与落盘排序 |",
-        "| 数据库位置 | " + env["db_location"] + " | 与业务同机 | 本机无法代表同机部署的延迟，往返开销被放大 |",
-        "| 存储 | 远端云盘，经隧道传输 | 本机云盘 | 写入吞吐与 fsync 代价不同，本机结果不能直接换算 |",
+        "| CPU | " + str(env["db_cpu_cores"]) + " vCPU（整机独占） | " + str(ref) + " 核 | 恰好一半；聚合与并发上限按半机看 |",
+        "| 内存 | " + fmt(env["db_mem_mb"] / 1024.0, 2) + " GiB | 8 GiB | 约四成，仍高于本基准所需 |",
+        "| 数据库 | PostgreSQL " + env["pg_version"] + "，与压测客户端异地 | PostgreSQL 16 | 版本一致，部署位置不同 |",
+        "| 网络 | " + env["network_path"] + "，往返 P50 " + fmt(env["db_rtt_p50_ms"], 1) + " ms | 通常与业务同机或同内网 | 本次每个 DB 往返多付约 " + fmt(env["db_rtt_p50_ms"], 1) + " ms |",
         "",
-        "结论口径：本机 CPU 与内存显著高于 4 核 8 GB，单看算力会高估目标机表现；"
-        "但数据库不在本机、需要经隧道访问，单次往返被放大到 " + fmt(env["db_rtt_ms"], 1) + " ms，"
-        "又会低估目标机的同机部署表现。两个方向相反，所以本报告只把本机数字当作同一套脚本的相对基线，"
-        "不把它当成 4 核 8 GB 的预测值；验收时建议在目标机重跑同一条命令。",
+        "判定口径：接口 P95 与日汇总耗时**按绝对阈值**判定——本平台只有目标机一半的核与内存，"
+        "绝对阈值不会因为机器小而被放宽，只会更难达成；入库吞吐额外给**核归一**判定，"
+        "即每秒行数 ÷ " + str(env["db_cpu_cores"]) + " 核 = 行/s/核，与 4 核目标的 "
+        + num(results["targets"]["ingest_rows_per_s"]) + " ÷ " + str(ref) + " = "
+        + num(results["targets"]["ingest_rows_per_s_per_core"]) + " 行/s/核 比较，"
+        "同时给出折算到 " + str(ref) + " 核的等效行/s（×" + str(ref // max(1, env["db_cpu_cores"])) + "）。"
+        "两种口径都在「目标判定」表里逐数据量给出。",
+        "",
+        "对照：上一版在 24 核 / 31.7 GiB 压测机上、经 SSH 隧道连库（往返 P50 33.9 ms）跑过一次，"
+        "那份结果保留在 " + chr(96) + "docs/bench-report-local-24c.md" + chr(96) + "，"
+        "只作为同一套脚本的相对对照，不作为本单判定依据。",
     ]
+
+
+def _ingest_normalisation_table(results: dict) -> list[str]:
+    env = results["env"]
+    cores = max(1, int(env["db_cpu_cores"] or 1))
+    ref = results["targets"]["ref_cores"]
+    per_core_target = results["targets"]["ingest_rows_per_s_per_core"]
+    absolute_target = results["targets"]["ingest_rows_per_s"]
+    lines = [
+        "| 数据量 | COPY+去重 行/s | 每核 行/s（÷" + str(cores) + "） | 折算 " + str(ref)
+        + " 核 行/s（×" + str(ref // cores) + "） | 绝对判定 | 核归一判定 |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for item in results["sizes"]:
+        rows_per_s = item["metrics"]["copy_merge_rows_per_s"]
+        per_core = rows_per_s / cores
+        lines.append(
+            "| " + num(item["size"]) + " | " + fmt(rows_per_s, 0) + " | " + fmt(per_core, 0)
+            + " | " + fmt(per_core * ref, 0) + " | "
+            + verdict(rows_per_s >= absolute_target) + " | "
+            + verdict(per_core >= per_core_target) + " |"
+        )
+    return lines
 
 
 def _analysis_lines(results: dict) -> list[str]:
@@ -218,10 +261,12 @@ def _bottleneck_lines(results: dict) -> list[str]:
     m = biggest["metrics"]
     return [
         "1. 接收侧校验是接口 P95 的直接原因。" + _p95_cause_note(results),
-        "2. 链路往返被放大。" + env["db_location"] + "，实测单次 SQL 往返 P50 "
-        + fmt(env["db_rtt_ms"], 1) + " ms。COPY 是流式的，一次往返可以搬运整批数据，所以 COPY 吞吐主要受带宽限制；"
-        + "但 flush 里的 COPY + INSERT SELECT + 事务提交至少要两个往返，"
-        + "单 worker 串行执行时这部分开销无法与计算重叠，是异步管道吞吐上限的主要来源。",
+        "2. 数据库往返是写入与查询的固定底盘。" + env["network_path"] + "，"
+        + "实测 100 次 select 1 的 P50 " + fmt(env["db_rtt_p50_ms"], 1) + " ms、P95 "
+        + fmt(env["db_rtt_p95_ms"], 1) + " ms。接口 P95 不含这段往返（采集服务跑在压测客户端一侧，"
+        + "写库在后台异步），但 COPY 与日汇总、两类查询都按次付这份成本："
+        + "COPY 是流式的，一次往返搬整批；flush 里 COPY + INSERT SELECT + 提交至少两个往返，"
+        + "单 worker 串行时无法与计算重叠，是异步管道吞吐上限的主要来源。",
         "3. 单 worker 串行 flush。异步接口按设计只有一个后台写入者，"
         + "50 万条时共 " + num(m["api_flushes"]) + " 次 flush、平均 " + fmt(m["api_flush_avg_ms"], 1)
         + " ms、每次 " + fmt(m["api_flush_rows_avg"], 0) + " 条。"
@@ -252,7 +297,8 @@ def _tuning_lines(results: dict) -> list[str]:
         + "避免写入落到 default 分区后再回搬。",
         "- 并发：后台 writer 可改为按 org_id 哈希的 2 到 4 个 worker，"
         + "每个 worker 独立事务与独立临时表，冲突目标不变，写入吞吐可随 worker 数提升。",
-        "- 传输：COPY 数据先压缩再落库，或在同机部署以消除隧道，在带宽受限时收益最直接。",
+        "- 传输：数据库与压测客户端异地，每个往返固定付出 " + fmt(results["env"]["db_rtt_p50_ms"], 1)
+        + " ms；把 COPY 批量调大、或把写入端部署到与库同内网，收益最直接。",
     ]
 
 
@@ -321,7 +367,7 @@ def build_markdown(results: dict) -> str:
     lines.append("采集接口并发固定 50；每批条数按数据量调整（" + "，".join(batch_pairs) + "），"
                  "以保证每个数据量至少 400 个请求样本。P95 取最近秩，不做插值。")
     lines.append("")
-    lines.append("## 与目标机器 4 核 8 GB 的差异")
+    lines.append("## 测试平台与目标机器（4 核 8 GB）的关系")
     lines.append("")
     lines.extend(_target_machine_table(results))
     lines.append("")
@@ -367,6 +413,14 @@ def build_markdown(results: dict) -> str:
     lines.append("")
     lines.append("补充口径：同步写入路径（batch-sync，写前应答）每个数据量只压 2.5 万条固定样本，"
                  "它不是本单的达标项，全量压测会让运行时间翻倍；明细表中的同步数字仅作参考。")
+    lines.append("")
+    lines.append("### 入库吞吐的两种口径")
+    lines.append("")
+    lines.extend(_ingest_normalisation_table(results))
+    lines.append("")
+    lines.append("绝对口径直接与 5000 行/s 比；核归一口径把本平台 "
+                 + str(results["env"]["db_cpu_cores"]) + " 核拉到每核行/s，再与 4 核目标的每核行/s 比。"
+                 "两列结论若不一致，说明吞吐受核数限制而不是受表结构或索引限制。")
     lines.append("")
     lines.append("## 逐数据量分析")
     lines.append("")
@@ -434,8 +488,12 @@ def build_markdown(results: dict) -> str:
     lines.append("")
     lines.append("## 已知缺口")
     lines.append("")
-    lines.append("- 数据库不在本机，链路往返被放大，绝对数字不能当作 4 核 8 GB 同机部署的预测值；"
-                 "相对比较与判定逻辑可以复用，验收需在目标机复跑同一条命令。")
+    lines.append("- 本次实测平台是 " + str(results["env"]["db_cpu_cores"]) + " vCPU / "
+                 + fmt(results["env"]["db_mem_mb"] / 1024.0, 2) + " GiB，为订单目标 4 核 8 GB 的等比一半；"
+                 "接口 P95 与日汇总按绝对阈值判定，入库吞吐另给核归一（÷"
+                 + str(results["env"]["db_cpu_cores"]) + " 核 vs "
+                 + num(results["targets"]["ingest_rows_per_s_per_core"]) + " 行/s/核）。"
+                 "验收仍须在目标规格机器上复跑同一条命令。")
     lines.append("- 幂等键为 (org_id, event_id, occurred_at)，分区表无法建立跨分区的全局唯一约束；"
                  "客户端重试保持 occurred_at 不变时幂等成立，若重试改写 occurred_at 会落到另一分区并重复入库。"
                  "生产环境需要独立的全局去重表或写入侧幂等缓存。")
@@ -443,7 +501,7 @@ def build_markdown(results: dict) -> str:
                  "接收速率远高于写入速率时，积压会体现为内存增长与排空时间，而不是接口 5xx。")
     lines.append("- 未测试数据库崩溃恢复、主备切换与长事务对 COPY 的影响；这些属于运维验收项。")
     lines.append("- 同一套脚本在同一环境重复运行时，接口 P95 与 COPY 吞吐会有约 10% 到 30% 的波动"
-                 "（隧道与远端实例与其它使用者共享）；本报告只保留最后一次完整运行的数字，"
+                 "（跨公网链路与远端实例与其它使用者共享）；本报告只保留最后一次完整运行的数字，"
                  "阈值附近的结论应按区间理解，而不是当点值。")
     lines.append("")
     return "\n".join(lines) + "\n"

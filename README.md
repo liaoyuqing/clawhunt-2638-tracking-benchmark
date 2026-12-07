@@ -23,7 +23,9 @@
 | `bench/verify.py` | 把报告里的每个数字与归档日志逐项比对 |
 | `bench/run.py` | 一键复跑入口 |
 | `docs/bench-report.md` | 基准报告（脚本生成，请勿手改） |
+| `docs/bench-report-local-24c.md` | 上一版在 24 核压测机上的对照报告，仅作相对参考 |
 | `docs/checks/` | 真实运行日志、指标 JSON、截图与比对结果 |
+| `docs/checks/local-24c/` | 上述对照报告的同源日志，原样保留 |
 | `tests/test_units.py` | 生成器、统计、CSV 编码与批量校验的单元测试 |
 
 ## 环境要求
@@ -31,6 +33,11 @@
 - Python 3.11 及以上（实测 3.11.9），依赖见 `requirements.txt`。
 - PostgreSQL 16（实测 16.16）。连接串只从环境变量 `DATABASE_URL` 读取，
   仓库、日志、报告里都不保存主机、端口、账号或口令。
+- 本次验收用的数据库实例：2 vCPU / 3,560 MiB 内存（报告按 3.48 GiB 折算；即订单目标
+  4 核 8 GB 的等比一半，整机独占），PostgreSQL 16.16，库名 `loadbench`，空库起测；
+  压测客户端与数据库不在同一台机器，经公网直连 5432（无 VPN、无隧道），实测单次 SQL
+  往返 P50 34.4 ms（同一实例独立探测 34.0 ms）。
+  规格与版本证据见 `docs/checks/host-spec.log`、`docs/checks/pg-version.txt`。
 - 采集服务以独立子进程启动（uvicorn 监听临时端口，端口号由子进程打印给压测进程），
   压测客户端与采集服务不共享解释器，避免 GIL 把两侧的 CPU 抢占混进延迟数据。
 
@@ -58,8 +65,16 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 | 变量 | 用途 |
 | --- | --- |
 | `BENCH_ADMIN_DB` | 创建基准库时连接的管理库名，默认 `postgres` |
-| `BENCH_DB_LOCATION` | 报告里「数据库位置」一栏的说明文字，用于如实标注是否同机部署 |
 | `BENCH_API_BATCH` | 采集接口单批条数覆盖值，默认按数据量自适应 |
+| `BENCH_DB_CPU_CORES` | 数据库主机的 vCPU 数，用于核归一判定，本机填 2 |
+| `BENCH_DB_MEM_MB` | 数据库主机内存（MiB），本机填 3560 |
+| `BENCH_DB_CPU_LABEL` | 数据库主机 CPU 型号说明文字 |
+| `BENCH_DB_OS` | 数据库主机操作系统说明文字 |
+| `BENCH_NETWORK_PATH` | 报告里「网络路径」一栏的说明文字（不要写主机名或地址） |
+| `BENCH_DB_LOCATION` | 报告里「数据库位置」一栏的说明文字，默认按同机/异地判断 |
+
+这些变量只影响报告里的环境描述与判定口径，不参与测量。缺省时报告会标注「未声明」，
+不会拿默认值冒充实测。
 
 ## 一键复跑
 
@@ -72,6 +87,18 @@ python -m bench.run --sizes 10000,100000,500000
 日汇总 → 两类查询 P95 → 负向与边界用例 → 渲染 `docs/bench-report.md` 与
 `docs/bench-report.html`。每个数据量的完整日志写入 `docs/checks/bench-<数据量>.log`，
 指标汇总写入 `docs/checks/metrics.json`。
+
+本次验收所用的环境变量（占位值，实际值只在运行时给出）：
+
+```bash
+export DATABASE_URL='postgresql://<user>:<password>@<db-host>:5432/loadbench'
+export BENCH_DB_CPU_CORES=2
+export BENCH_DB_MEM_MB=3560
+export BENCH_DB_CPU_LABEL='Intel Xeon Platinum'
+export BENCH_DB_OS='Alibaba Cloud Linux 4'
+export BENCH_NETWORK_PATH='压测客户端 → 公网直连数据库端口（无 VPN、无隧道）'
+python -m bench.run --sizes 10000,100000,500000
+```
 
 跑完再执行一致性比对（报告数字与归档日志逐项字符级相等）：
 
@@ -146,11 +173,15 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 
 - `docs/checks/bench-10000.log`、`bench-100000.log`、`bench-500000.log`：真实运行日志，
   每条指标一行 `metric 名称=值`。
-- `docs/checks/tune-batch25-100000.log`、`tune-batch25-500000.log`：调优 A/B 日志。
+- `docs/checks/bench-run.log`：本次全量复跑的完整控制台输出（三个数据量 + 负向用例）。
+- `docs/checks/host-spec.log`：数据库主机的核数、内存、CPU 型号、系统与监听端口（只读命令输出）。
+- `docs/checks/pg-version.txt`：数据库版本与关键参数（`version()`、`shared_buffers` 等）。
+- `docs/checks/rtt-probe.log`：100 次 `select 1` 的往返延迟分布（就是报告里的往返 P50/P95）。
 - `docs/checks/bench-negative.log`：负向用例的期望值与实测值。
-- `docs/checks/env.log`：机器与数据库信息。
+- `docs/checks/env.log`：机器与数据库信息（含核归一判定所需的核数与内存）。
 - `docs/checks/metrics.json`：报告与日志共用的指标源。
 - `docs/checks/verify-report.log`：`python -m bench.verify` 的比对结论。
+- `docs/checks/tune-batch25-100000.log`、`tune-batch25-500000.log`：调优 A/B 日志。
 - `docs/checks/bench-report.png`、`docs/checks/bench-run-terminal.png`：报告与复跑输出的截图，
   内容与同名日志逐字一致。
 
@@ -165,8 +196,10 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 
 ## 已知缺口
 
-- 数据库不在压测机上（经隧道接入，单次往返约 34 ms），链路往返被放大；绝对数字不代表
-  4 核 8 GB 同机部署的表现，判定逻辑与脚本可以复用，验收时需要在目标机复跑同一条命令。
+- 测试平台是 2 vCPU / 3,560 MiB（目标机 4 核 8 GB 的等比一半，整机独占），且数据库与压测
+  客户端跨公网、单次往返约 34 ms。接口 P95 与日汇总按绝对阈值判定（半机更难达成），入库吞吐
+  另给 ÷2 核 vs 1250 行/s/核 的核归一判定，两种口径都在报告里逐数据量列出。验收仍须在目标
+  规格机器上复跑同一条命令。
 - 采集接口 P95 在 10 万与 50 万条上未达成：单批 250 条时每个请求要在事件循环里校验 250 个
   对象，50 并发下排队明显。把单批降到 25 条可回到 200 ms 以内（见报告「调优 A/B 实测」），
   生产环境应把校验移出事件循环或改用更快的 JSON 解析。

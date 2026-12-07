@@ -1,9 +1,9 @@
-[2026-12-06T13:39:57Z] ===== negative and boundary cases =====
-[2026-12-06T13:39:58Z] phase=negative service=child_process endpoint=/v1/events/batch
-[2026-12-06T13:40:05Z] case batch_empty expected=HTTP 422 code=batch_empty actual=HTTP 422 code=batch_empty result=pass
-[2026-12-06T13:40:05Z] case batch_too_large expected=HTTP 422 code=batch_too_large for 1001 items actual=HTTP 422 code=batch_too_large result=pass
-[2026-12-06T13:40:05Z] case retry_idempotent expected=first accepted=5, retry accepted=0, stored rows=5 actual=first accepted=5, retry accepted=0, stored rows=5 result=pass
-[2026-12-06T13:40:05Z] case duplicate_in_batch expected=accepted=2, duplicates_in_batch=1, stored rows=2 actual=accepted=2, duplicates_in_batch=1, stored rows=2 result=pass
-[2026-12-06T13:40:05Z] case soft_delete_visible_rows expected=6 stored, 2 soft-deleted, 4 visible through the API query actual=stored=6, visible=4 result=pass
-[2026-12-06T13:40:05Z] case soft_delete_rollup expected=daily rollup counts 4 events for the soft-deleted contact actual=rollup event_count sum=4, rollup rows written=17668 result=pass
-[2026-12-06T13:40:05Z] negative_total=6 passed=6
+[2026-12-07T10:56:39Z] ===== negative and boundary cases =====
+[2026-12-07T10:56:40Z] phase=negative service=child_process endpoint=/v1/events/batch
+[2026-12-07T10:56:44Z] case batch_empty expected=HTTP 422 code=batch_empty actual=HTTP 422 code=batch_empty result=pass
+[2026-12-07T10:56:44Z] case batch_too_large expected=HTTP 422 code=batch_too_large for 1001 items actual=HTTP 422 code=batch_too_large result=pass
+[2026-12-07T10:56:44Z] case retry_idempotent expected=first accepted=5, retry accepted=0, stored rows=5 actual=first accepted=5, retry accepted=0, stored rows=5 result=pass
+[2026-12-07T10:56:44Z] case duplicate_in_batch expected=accepted=2, duplicates_in_batch=1, stored rows=2 actual=accepted=2, duplicates_in_batch=1, stored rows=2 result=pass
+[2026-12-07T10:56:44Z] case soft_delete_visible_rows expected=6 stored, 2 soft-deleted, 4 visible through the API query actual=stored=6, visible=4 result=pass
+[2026-12-07T10:56:44Z] case soft_delete_rollup expected=daily rollup counts 4 events for the soft-deleted contact actual=rollup event_count sum=4, rollup rows written=17668 result=pass
+[2026-12-07T10:56:44Z] negative_total=6 passed=6

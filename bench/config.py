@@ -23,6 +23,12 @@ TARGET_API_P95_MS = 200.0
 TARGET_INGEST_ROWS_PER_S = 5000.0
 TARGET_ROLLUP_100K_S = 60.0
 
+# The purchase order names a 4-core / 8 GiB machine. A run on a smaller
+# machine is judged twice: the absolute thresholds above for latency and
+# rollup, and a per-core normalisation for ingest throughput.
+TARGET_REF_CORES = 4
+TARGET_INGEST_ROWS_PER_S_PER_CORE = TARGET_INGEST_ROWS_PER_S / TARGET_REF_CORES
+
 CONCURRENCY = 50
 BATCH_SIZE = 250
 BATCH_MAX = 1000
@@ -40,9 +46,13 @@ def database_url() -> str:
             "DATABASE_URL is not set. Point it at a PostgreSQL 16 database; "
             "the benchmark creates its own tables inside that database."
         )
-    if not value.startswith(("postgresql://", "postgres://")):
-        raise SystemExit("DATABASE_URL must be a postgresql:// connection string.")
-    return value
+    for prefix in ("postgresql+psycopg://", "postgresql://", "postgres://"):
+        if value.startswith(prefix):
+            return "postgresql://" + value[len(prefix):]
+    raise SystemExit(
+        "DATABASE_URL must be a postgresql:// connection string; a SQLAlchemy driver "
+        "suffix such as postgresql+psycopg:// is accepted and normalised."
+    )
 
 
 def admin_url(dsn: str) -> str:
@@ -58,6 +68,26 @@ def with_database(dsn: str, dbname: str) -> str:
 
 def database_name(dsn: str) -> str:
     return urlsplit(dsn).path.lstrip("/")
+
+
+def db_host_spec() -> dict:
+    """Database host facts that SQL cannot report.
+
+    The values are supplied by the run operator through the environment, so the
+    repository never carries a host name, an address, or credentials.
+    """
+
+    def env_int(name: str) -> int:
+        raw = os.environ.get(name, "").strip()
+        return int(raw) if raw.isdigit() else 0
+
+    return {
+        "cpu_cores": env_int("BENCH_DB_CPU_CORES"),
+        "mem_mb": env_int("BENCH_DB_MEM_MB"),
+        "cpu_label": os.environ.get("BENCH_DB_CPU_LABEL", "").strip(),
+        "os": os.environ.get("BENCH_DB_OS", "").strip(),
+        "network_path": os.environ.get("BENCH_NETWORK_PATH", "").strip(),
+    }
 
 
 def describe(dsn: str) -> str:

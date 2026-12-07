@@ -1,0 +1,32 @@
+# host-spec: read-only commands over SSH on the benchmark database host
+# captured while the remote host was otherwise idle (benchmark driven from the client side)
+
+$ nproc
+2
+
+$ grep MemTotal /proc/meminfo
+MemTotal:        3645840 kB
+
+$ grep -m1 "model name" /proc/cpuinfo
+model name	: Intel(R) Xeon(R) Platinum
+
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Alibaba Cloud Linux 4.0 (OpenAnolis Edition)"
+
+$ uname -r
+6.6.102-5.3.1.alnx4.x86_64
+
+$ free -m
+total        used        free      shared  buff/cache   available
+Mem:            3560        1123         724         561        2554        2436
+Swap:              0           0           0
+
+$ uptime
+18:53:03 up 40 days, 56 min,  5 users,  load average: 0.27, 0.26, 0.26
+
+$ postgres --version
+postgres (PostgreSQL) 16.16
+
+$ ss -lnt | grep -F :5432
+LISTEN 0      200          0.0.0.0:5432      0.0.0.0:*          
+LISTEN 0      200             [::]:5432         [::]:*

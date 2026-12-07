@@ -1,0 +1,4 @@
+verify_report generated_at=2026-12-06T13:31:59Z
+compared_pairs=102 matched=102 mismatched=0
+negative_cases_passed=6 failed=0
+RESULT: PASS

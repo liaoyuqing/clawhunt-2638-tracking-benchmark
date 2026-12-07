@@ -84,10 +84,19 @@ def cpu_label() -> str:
 def collect_env(dsn: str, conn) -> dict:
     facts = db.server_facts(conn)
     rtt = queries.round_trip_ms(conn)
+    spec = config.db_host_spec()
     location = os.environ.get("BENCH_DB_LOCATION", "").strip()
     if not location:
         location = "未声明（BENCH_DB_LOCATION 为空，无法判断数据库是否与压测进程同机）"
     return {
+        "db_cpu_cores": spec["cpu_cores"],
+        "db_mem_mb": spec["mem_mb"],
+        "db_cpu_label": spec["cpu_label"] or "未声明（BENCH_DB_CPU_LABEL 为空）",
+        "db_os": spec["os"] or "未声明（BENCH_DB_OS 为空）",
+        "network_path": spec["network_path"] or "未声明（BENCH_NETWORK_PATH 为空）",
+        "db_rtt_p50_ms": rtt["p50"],
+        "db_rtt_p95_ms": rtt["p95"],
+        "db_rtt_samples": 100,
         "cpu_label": cpu_label(),
         "physical_cores": psutil.cpu_count(logical=False) or 0,
         "logical_cores": psutil.cpu_count(logical=True) or 0,
@@ -98,7 +107,7 @@ def collect_env(dsn: str, conn) -> dict:
         "shared_buffers": facts["shared_buffers"],
         "max_connections": facts["max_connections"],
         "db_location": location,
-        "db_rtt_ms": rtt,
+        "db_rtt_ms": rtt["p50"],
         "db_name": config.database_name(dsn),
     }
 
@@ -392,9 +401,12 @@ async def main_async(sizes: list[int], api_batch: int | None = None, label: str 
     for key in (
         "cpu_label", "physical_cores", "logical_cores", "ram_gb", "os", "python",
         "pg_version", "shared_buffers", "max_connections", "db_location", "db_name",
+        "db_cpu_cores", "db_mem_mb", "db_cpu_label", "db_os", "network_path",
     ):
         env_log.log("env " + key + "=" + str(env[key]))
-    env_log.metric("db_rtt_ms", env["db_rtt_ms"], 1)
+    env_log.metric("db_rtt_p50_ms", env["db_rtt_p50_ms"], 1)
+    env_log.metric("db_rtt_p95_ms", env["db_rtt_p95_ms"], 1)
+    env_log.metric("db_rtt_samples", env["db_rtt_samples"], 0)
     env_log.close()
 
     results = {
@@ -404,6 +416,8 @@ async def main_async(sizes: list[int], api_batch: int | None = None, label: str 
             "api_p95_ms": config.TARGET_API_P95_MS,
             "ingest_rows_per_s": config.TARGET_INGEST_ROWS_PER_S,
             "rollup_100k_s": config.TARGET_ROLLUP_100K_S,
+            "ref_cores": config.TARGET_REF_CORES,
+            "ingest_rows_per_s_per_core": config.TARGET_INGEST_ROWS_PER_S_PER_CORE,
         },
         "sizes": [],
         "negative": [],

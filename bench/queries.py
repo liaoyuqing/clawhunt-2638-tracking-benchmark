@@ -99,7 +99,8 @@ def bench(conn: psycopg.Connection, iterations: int = 100, warmup: int = 10, see
     }
 
 
-def round_trip_ms(conn: psycopg.Connection, samples: int = 20) -> float:
+def round_trip_ms(conn: psycopg.Connection, samples: int = 100) -> dict:
+    """Round-trip latency of a trivial query, P50 and P95, in milliseconds."""
     times: list[float] = []
     with conn.cursor() as cur:
         for _ in range(samples):
@@ -107,7 +108,8 @@ def round_trip_ms(conn: psycopg.Connection, samples: int = 20) -> float:
             cur.execute("SELECT 1")
             cur.fetchone()
             times.append((time.perf_counter() - started) * 1000.0)
-    return summarize(times)["p50"]
+    summary = summarize(times)
+    return {"p50": summary["p50"], "p95": summary["p95"], "min": min(times), "max": max(times)}
 
 
 def explain_queries(conn: psycopg.Connection, contacts, names) -> dict:
