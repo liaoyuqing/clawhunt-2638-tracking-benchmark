@@ -157,7 +157,7 @@ def _target_machine_table(results: dict) -> list[str]:
         if tight
         else "判定口径：接口 P95 与日汇总耗时**按绝对阈值**判定——本次测试平台 CPU " + _cpu_relation(cores, ref)
         + "、内存" + _mem_relation(mem_gb)
-        + "，规格不低于目标机，达标结论可直接对应目标机；"
+        + "；宿主型号、内存带宽与存储介质不同，达标结论代表该规格下的一套硬件，最终仍需目标机复跑；"
     )
     return [
         "| 维度 | 本次测试平台（实测） | 订单目标机器 | 关系 |",
