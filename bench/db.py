@@ -166,6 +166,32 @@ def copy_merge(conn: psycopg.Connection, chunks) -> tuple[float, int]:
     return time.perf_counter() - started, inserted
 
 
+def copy_merge_sharded(conn: psycopg.Connection, chunks, shard_rows: int) -> tuple[float, int, list[dict]]:
+    """COPY+dedupe one fixed-size shard per transaction and time every shard.
+
+    Each shard runs TRUNCATE stage, COPY, INSERT SELECT merge and COMMIT exactly
+    like the worker does for one flush, so the per-shard seconds are real wall
+    clock latency (including commit), not a throughput reciprocal.
+    """
+    ensure_stage(conn)
+    samples: list[dict] = []
+    inserted_total = 0
+    started = time.perf_counter()
+    for chunk in chunks:
+        rows = chunk.count("\n")
+        shard_started = time.perf_counter()
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute("TRUNCATE ingest_stage")
+            copy_text(conn, COPY_STAGE_SQL, chunk)
+            inserted = merge_stage(conn)
+        conn.commit()
+        seconds = time.perf_counter() - shard_started
+        samples.append({"rows": rows, "seconds": seconds, "inserted": inserted})
+        inserted_total += inserted
+    return time.perf_counter() - started, inserted_total, samples
+
+
 def count_events(conn: psycopg.Connection, where: str = "", params=None) -> int:
     sql = "SELECT count(*) FROM events"
     if where:

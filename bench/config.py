@@ -33,6 +33,9 @@ CONCURRENCY = 50
 BATCH_SIZE = 25
 BATCH_MAX = 1000
 
+# COPY+去重按固定分片重复执行，用于测量入库路径的延迟分布。
+COPY_SHARD_ROWS = 50_000
+
 DEFAULT_SIZES = (10_000, 100_000, 500_000)
 
 WINDOW_DAYS = 7
@@ -92,5 +95,5 @@ def db_host_spec() -> dict:
 
 
 def describe(dsn: str) -> str:
-    """Human label that never contains host, port, user, or password."""
-    return "db=" + (database_name(dsn) or "(none)")
+    """Database name only: never host, port, user, or password."""
+    return database_name(dsn) or "(none)"

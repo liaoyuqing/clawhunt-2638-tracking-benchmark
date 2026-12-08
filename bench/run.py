@@ -265,22 +265,40 @@ async def run_size(size: int, dsn: str, api_batch: int | None = None, log_tag: s
     log.check("copy_direct_rows_match", direct_stored == size, str(direct_stored) + " stored vs " + str(size))
 
     db.truncate_events(conn)
-    log.log("phase=copy_merge rows=" + str(size))
+    log.log("phase=copy_merge rows=" + str(size) + " shard_rows=" + str(config.COPY_SHARD_ROWS))
     counter = {"bytes": 0}
     merge_chunks = []
-    for chunk in generator.csv_chunks(events):
+    for chunk in generator.csv_chunks(events, rows_per_chunk=config.COPY_SHARD_ROWS):
         counter["bytes"] += len(chunk.encode("utf-8"))
         merge_chunks.append(chunk)
-    merge_seconds, merge_inserted = db.copy_merge(conn, merge_chunks)
+    merge_seconds, merge_inserted, merge_samples = db.copy_merge_sharded(conn, merge_chunks, config.COPY_SHARD_ROWS)
     merge_stored = db.count_events(conn)
     metrics["copy_merge_seconds"] = merge_seconds
     metrics["copy_merge_csv_mb"] = counter["bytes"] / 1048576.0
     metrics["copy_merge_rows_per_s"] = merge_stored / merge_seconds if merge_seconds else 0.0
     metrics["copy_merge_mb_s"] = metrics["copy_merge_csv_mb"] / merge_seconds if merge_seconds else 0.0
+    shard_latency = summarize([sample["seconds"] * 1000.0 for sample in merge_samples])
+    shard_rps = summarize([
+        sample["rows"] / sample["seconds"] for sample in merge_samples if sample["seconds"] > 0
+    ])
+    metrics["copy_merge_shards"] = len(merge_samples)
+    metrics["copy_merge_shard_rows"] = config.COPY_SHARD_ROWS
+    metrics["copy_merge_shard_p50_ms"] = shard_latency["p50"]
+    metrics["copy_merge_shard_p95_ms"] = shard_latency["p95"]
+    metrics["copy_merge_shard_p99_ms"] = shard_latency["p99"]
+    metrics["copy_merge_shard_max_ms"] = shard_latency["max"]
+    metrics["copy_merge_shard_rps_p50"] = shard_rps["p50"]
     log.metric("copy_merge_seconds", metrics["copy_merge_seconds"], 2)
     log.metric("copy_merge_csv_mb", metrics["copy_merge_csv_mb"], 1)
     log.metric("copy_merge_rows_per_s", metrics["copy_merge_rows_per_s"], 0)
     log.metric("copy_merge_mb_s", metrics["copy_merge_mb_s"], 2)
+    log.metric("copy_merge_shards", metrics["copy_merge_shards"], 0)
+    log.metric("copy_merge_shard_rows", metrics["copy_merge_shard_rows"], 0)
+    log.metric("copy_merge_shard_p50_ms", metrics["copy_merge_shard_p50_ms"], 1)
+    log.metric("copy_merge_shard_p95_ms", metrics["copy_merge_shard_p95_ms"], 1)
+    log.metric("copy_merge_shard_p99_ms", metrics["copy_merge_shard_p99_ms"], 1)
+    log.metric("copy_merge_shard_max_ms", metrics["copy_merge_shard_max_ms"], 1)
+    log.metric("copy_merge_shard_rps_p50", metrics["copy_merge_shard_rps_p50"], 0)
     log.metric("copy_merge_inserted", merge_inserted, 0)
     log.check("copy_merge_rows_match", merge_stored == size, str(merge_stored) + " stored vs " + str(size))
 
@@ -398,7 +416,7 @@ async def main_async(sizes: list[int], api_batch: int | None = None, label: str 
     conn = db.connect(dsn)
     env = collect_env(dsn, conn)
     env_log = Logger(config.CHECKS_DIR / "env.log")
-    env_log.log("database=" + config.describe(dsn) + " created_now=" + ("yes" if created else "no"))
+    env_log.log("database_name=" + config.describe(dsn) + " created_now=" + ("yes" if created else "no"))
     for key in (
         "cpu_label", "physical_cores", "logical_cores", "ram_gb", "os", "python",
         "pg_version", "shared_buffers", "max_connections", "db_location", "db_name",

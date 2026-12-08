@@ -64,6 +64,7 @@ def compare(results: dict, markdown: str) -> list[dict]:
 
     main_rows = _numeric_rows(markdown, len(report.MAIN_COLUMNS) + 1)
     detail_rows = _numeric_rows(markdown, len(report.DETAIL_COLUMNS) + 1)
+    shard_rows = _numeric_rows(markdown, len(report.SHARD_COLUMNS) + 1)
     sizes = [item["size"] for item in results["sizes"]]
     for index, size in enumerate(sizes):
         metrics = results["sizes"][index]["metrics"]
@@ -85,6 +86,18 @@ def compare(results: dict, markdown: str) -> list[dict]:
                 {
                     "size": size,
                     "column": "detail:" + name,
+                    "key": key,
+                    "log": cell,
+                    "report": report.fmt(metrics[key], digits),
+                    "pass": cell == report.fmt(metrics[key], digits),
+                }
+            )
+        for offset, (name, key, digits) in enumerate(report.SHARD_COLUMNS, start=1):
+            cell = shard_rows[index][offset] if index < len(shard_rows) else None
+            checks.append(
+                {
+                    "size": size,
+                    "column": "shard:" + name,
                     "key": key,
                     "log": cell,
                     "report": report.fmt(metrics[key], digits),

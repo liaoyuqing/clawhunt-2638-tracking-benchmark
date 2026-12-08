@@ -82,7 +82,35 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 | `BENCH_DB_LOCATION` | 报告里「数据库位置」一栏的说明文字 |
 
 这些变量只影响报告里的环境描述与判定口径，不参与测量。缺省时报告会标注「未声明」，
-不会拿默认值冒充实测。
+不会拿默认值冒充实测。连接串只在进程内使用：日志里只有 `database_name=loadbench` 这样的库名，
+不写主机、端口、账号或口令；可用 `python -c "import pathlib,re;print(sum(len(re.findall('postgresql',p.read_text(encoding='utf-8',errors='ignore'))) for p in pathlib.Path('docs/checks').glob('*.log')))"` 复核为 0。
+
+## 起库（4 核 8 GB 容器）
+
+没有现成 PG16 时，用官方镜像起一个受 cgroup 限额的实例（命令可直接粘贴，尖括号是运行时替换的占位值）：
+
+```bash
+docker run -d --name pg16bench --cpus=4 --memory=8g \
+  -e POSTGRES_PASSWORD='<password>' -e POSTGRES_DB=loadbench \
+  -p '<host_port>:5432' postgres:16 \
+  postgres -c shared_buffers=2GB -c max_connections=200 -c effective_cache_size=5GB \
+           -c maintenance_work_mem=512MB -c work_mem=16MB -c max_wal_size=8GB \
+           -c checkpoint_timeout=15min
+
+# 限额取证：应为 4000000000 8589934592，以及 400000 100000 / 8589934592
+docker inspect pg16bench --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}'
+docker exec pg16bench sh -c 'cat /sys/fs/cgroup/cpu.max; cat /sys/fs/cgroup/memory.max'
+
+# 就绪检查（库 loadbench 由 POSTGRES_DB 自动创建）
+docker exec pg16bench pg_isready -U postgres -d loadbench
+```
+
+`<host_port>` 是本机回环上映射到容器 5432 的端口；压测客户端与容器在同一台机器，
+走回环而不是公网。`DATABASE_URL` 用同一组占位值导出：
+
+```bash
+export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
+```
 
 ## 一键复跑
 
@@ -142,7 +170,7 @@ python scripts/make_screenshots.py
 | 采集接口吞吐与 P95 | `POST /v1/events/batch`，并发 50，异步 202 应答；P95 取最近秩不插值 |
 | 端到端 events/s | 该数据量的事件数除以（接收耗时 + 后台排空耗时） |
 | COPY 纯写入 | 直接把 CSV `COPY` 进 `events`，无冲突处理，代表写入上限 |
-| COPY + 去重入库 | `COPY` 进临时表后 `INSERT ... SELECT ... ON CONFLICT DO NOTHING`，代表真实链路 |
+| COPY + 去重入库 | `COPY` 进临时表后 `INSERT ... SELECT ... ON CONFLICT DO NOTHING`，代表真实链路；另按 5 万行分片重复执行，逐片墙钟计时给出 P50/P95/P99；10,000 条只有 1 个分片，P50/P95/P99 相同，属于小样本 |
 | 日汇总 | 按日 / 组织 / 联系人 / 事件名聚合 upsert 进 `daily_rollup`，并校验行数与事件总数 |
 | 查询 A | 按组织与联系人取最近 50 条（命中 `deleted_at IS NULL` 部分索引） |
 | 查询 B | 按事件名 + 单日范围做计数与首页 50 条 |

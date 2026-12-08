@@ -25,6 +25,15 @@ MAIN_COLUMNS = [
     ("查询B P95 ms", "query_event_p95_ms", 1),
 ]
 
+SHARD_COLUMNS = [
+    ("分片数", "copy_merge_shards", 0),
+    ("分片 P50 ms", "copy_merge_shard_p50_ms", 1),
+    ("分片 P95 ms", "copy_merge_shard_p95_ms", 1),
+    ("分片 P99 ms", "copy_merge_shard_p99_ms", 1),
+    ("分片行/s P50", "copy_merge_shard_rps_p50", 0),
+]
+
+
 DETAIL_COLUMNS = [
     ("批量", "api_batch_size", 0),
     ("请求数", "api_requests", 0),
@@ -200,6 +209,23 @@ def _ingest_normalisation_table(results: dict) -> list[str]:
     return lines
 
 
+def _copy_latency_table(results: dict) -> list[str]:
+    lines = [
+        "| 数据量 | 分片数 | 分片 P50 ms | 分片 P95 ms | 分片 P99 ms | 分片行/s P50 |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for item in results["sizes"]:
+        m = item["metrics"]
+        lines.append(
+            "| " + num(item["size"]) + " | " + fmt(m["copy_merge_shards"], 0)
+            + " | " + fmt(m["copy_merge_shard_p50_ms"], 1)
+            + " | " + fmt(m["copy_merge_shard_p95_ms"], 1)
+            + " | " + fmt(m["copy_merge_shard_p99_ms"], 1)
+            + " | " + fmt(m["copy_merge_shard_rps_p50"], 0) + " |"
+        )
+    return lines
+
+
 def _analysis_lines(results: dict) -> list[str]:
     lines: list[str] = []
     for item in results["sizes"]:
@@ -234,6 +260,10 @@ def _analysis_lines(results: dict) -> list[str]:
             + "带冲突去重的临时表 + INSERT SELECT " + fmt(m["copy_merge_rows_per_s"], 0) + " 行/s（"
             + fmt(m["copy_merge_csv_mb"], 1) + " MB，" + fmt(m["copy_merge_seconds"], 2) + " s）。"
             + "两者差距就是唯一约束与分区路由的代价，带上去重路径的链路吞吐约 " + fmt(m["copy_merge_mb_s"], 2) + " MB/s。"
+            + "再按 " + fmt(m["copy_merge_shard_rows"], 0) + " 行分片重复执行 " + num(m["copy_merge_shards"])
+            + " 次，每片独立事务，墙钟 P50/P95/P99 = " + fmt(m["copy_merge_shard_p50_ms"], 1) + " / "
+            + fmt(m["copy_merge_shard_p95_ms"], 1) + " / " + fmt(m["copy_merge_shard_p99_ms"], 1)
+            + " ms，分片行/s P50 " + fmt(m["copy_merge_shard_rps_p50"], 0) + "。"
         )
         lines.append(
             "- 日汇总：按日/联系人/事件名聚合并 upsert " + num(m["rollup_rows"]) + " 行，耗时 "
@@ -453,6 +483,13 @@ def build_markdown(results: dict) -> str:
         for _, key, digits in DETAIL_COLUMNS:
             cells.append(" " + fmt(item["metrics"][key], digits) + " |")
         lines.append("".join(cells))
+    lines.append("")
+    lines.append("### COPY+去重入库延迟（每片 5 万行，真实分片计时）")
+    lines.append("")
+    lines.extend(_copy_latency_table(results))
+    lines.append("")
+    lines.append("每片独立执行 TRUNCATE 临时表 → COPY → INSERT SELECT 去重 → COMMIT，逐片墙钟计时（含提交）；"
+                 "分片行/s P50 是各片 rows/seconds 的中位数，总吞吐仍按整轮行数 / 整轮总秒数计。")
     lines.append("")
     lines.append("## 目标判定")
     lines.append("")
