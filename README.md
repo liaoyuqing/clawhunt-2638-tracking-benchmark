@@ -21,7 +21,9 @@
 | `bench/report.py` | 报告渲染（Markdown + HTML，数字与日志同源） |
 | `bench/render.py` | 从 `metrics.json` 重新渲染报告，不重跑测量 |
 | `bench/verify.py` | 把报告里的每个数字与归档日志逐项比对 |
-| `bench/all.py` | 单命令入口：测量 → 渲染 → 校验 → pytest → 负向复跑 → 截图，汇总到 `run-all.log` |
+| `bench/provision.py` | 起库或复用 4 vCPU / 8 GiB 容器，等 `pg_isready`，现跑取证写 `container-spec.log` |
+| `bench/spec.py` | 规格守卫：核对容器限额；无容器时只接受显式 4 核 / 8 GiB 声明并给 WARN |
+| `bench/all.py` | 单命令入口：规格守卫 → 测量 → 渲染 → 校验 → pytest → 负向复跑 → 截图，汇总到 `run-all.log` |
 | `bench/run.py` | 测量主程序（三档 + 负向），也是 `bench.all` 的第一步 |
 | `docs/bench-report.md` | 基准报告（脚本生成，请勿手改） |
 | `docs/bench-report-2vcpu.md` | 对照报告：2 vCPU 云实例（上一轮原文，只作平台规格对照） |
@@ -35,7 +37,8 @@
   仓库、日志、报告里都不保存主机、端口、账号或口令。
 - 本次验收用的数据库实例：**Docker 容器，限额 4 vCPU / 8 GiB**（与订单目标 4 核 8 GB 一致），
   PostgreSQL 16.16（Debian 构建），库名 `loadbench`，空库起测；压测客户端与数据库在同一台
-  宿主机，经回环地址连到容器映射端口，实测单次 SQL 往返 P50 0.81 ms、P95 1.25 ms（100 次 `select 1`）。
+  宿主机，经回环地址连到容器映射端口。`python -m bench.provision` 会复用或创建该容器、
+  轮询 `pg_isready`，并把当轮的限额与 `pg_settings` 取证写到 `docs/checks/container-spec.log`。
   容器限额的取证命令（在宿主机上执行，只读）：
 
   ```bash
@@ -73,6 +76,9 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 | 变量 | 用途 |
 | --- | --- |
 | `BENCH_ADMIN_DB` | 创建基准库时连接的管理库名，默认 `postgres` |
+| `BENCH_CONTAINER` | 容器名，默认 `pg16bench`；`bench.spec` 用它找 cgroup 限额 |
+| `BENCH_DB_PORT` | 新建容器时映射到本机回环的端口，仅在容器不存在时需要 |
+| `BENCH_PG_PASSWORD` | 新建容器时传给 `POSTGRES_PASSWORD`，只在运行时使用，不落日志 |
 | `BENCH_API_BATCH` | 采集接口单批条数覆盖值，默认按数据量自适应（上限 25 条） |
 | `BENCH_DB_CPU_CORES` | 数据库实例的 vCPU 数，用于核归一判定，本次填 4 |
 | `BENCH_DB_MEM_MB` | 数据库实例内存（MiB），本次填 8192 |
@@ -86,39 +92,39 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 不会拿默认值冒充实测。连接串只在进程内使用：日志里只有 `database_name=loadbench` 这样的库名，
 不写主机、端口、账号或口令；可用 `python -c "import pathlib,re;print(sum(len(re.findall('postgresql',p.read_text(encoding='utf-8',errors='ignore'))) for p in pathlib.Path('docs/checks').glob('*.log')))"` 复核为 0。
 
-## 起库（4 核 8 GB 容器）
+## 起库（4 核 8 GB 容器）与规格守卫
 
-没有现成 PG16 时，用官方镜像起一个受 cgroup 限额的实例（命令可直接粘贴，尖括号内容在运行时替换为真实值）：
-
-```bash
-docker run -d --name pg16bench --cpus=4 --memory=8g \
-  -e POSTGRES_PASSWORD='<password>' -e POSTGRES_DB=loadbench \
-  -p '<host_port>:5432' postgres:16 \
-  postgres -c shared_buffers=2GB -c max_connections=200 -c effective_cache_size=5GB \
-           -c maintenance_work_mem=512MB -c work_mem=16MB -c max_wal_size=8GB \
-           -c checkpoint_timeout=15min
-
-# 限额取证：应为 4000000000 8589934592，以及 400000 100000 / 8589934592
-docker inspect pg16bench --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}'
-docker exec pg16bench sh -c 'cat /sys/fs/cgroup/cpu.max; cat /sys/fs/cgroup/memory.max'
-
-# 就绪检查（库 loadbench 由 POSTGRES_DB 自动创建）
-docker exec pg16bench pg_isready -U postgres -d loadbench
-```
-
-`<host_port>` 是本机回环上映射到容器 5432 的端口；压测客户端与容器在同一台机器，
-走回环而不是公网。`DATABASE_URL` 用同一组真实值导出：
+没有现成 PG16 时，用一条命令起库；已有同名容器则复用并核对限额：
 
 ```bash
-export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
+export BENCH_DB_PORT='<port>'           # 仅在容器不存在时需要
+export BENCH_PG_PASSWORD='<password>'   # 仅在容器不存在时需要，运行时不落日志
+python -m bench.provision
 ```
 
-上面的 `-c` 参数是本次实测配置，bench 不校验也不强制；用默认配置同样能跑，
-只是数字会变，`docs/checks/env.log` 会如实记录当轮 `pg_settings` 的实际值。
+`bench.provision` 用官方 `postgres:16` 镜像，固定 `--cpus=4 --memory=8g`、
+`POSTGRES_DB=loadbench`，映射到本机回环端口，并带上本次实测的 `-c` 参数；随后轮询
+`pg_isready`，把 `docker inspect` 的 NanoCpus / Memory、容器内 `cpu.max` / `memory.max`、
+`pg_settings` 关键项现跑取证写入 `docs/checks/container-spec.log`。它只打印
+`postgresql://postgres:<password>@<host>:<port>/loadbench` 这种占位形态，不打印真实口令。
+容器已存在但限额不是 4 vCPU / 8 GiB 时直接报错退出；没有 Docker 时也会清晰报错（退出码 2）
+并给出手动起库指引，不会静默降级。需要真实映射端口时执行
+`docker port pg16bench 5432/tcp`，日志与正文只保留 `<port>` 占位。
+
+规格守卫是 `bench.all` 的第一步：能连到 Docker 就用 `docker inspect` 核对 4 vCPU / 8 GiB；
+拿不到 Docker 时，必须显式导出 `BENCH_DB_CPU_CORES=4` 和 `BENCH_DB_MEM_MB=8192`，且会打印
+「spec-check ... warning=declared_by_env_without_container_evidence」的 WARN；声明成 24 核等
+不符规格会直接 FAIL，不进入测量。逃生开关 `python -m bench.all --skip-spec-check` 默认关闭。
 
 ## 一键复跑
 
+两条命令：先起库取证，再测量、校验、出报告。
+
 ```bash
+# 1. 起库或复用 4 vCPU / 8 GiB 容器，并写 docs/checks/container-spec.log
+python -m bench.provision
+
+# 2. 按 provision 打印的模板导出真实连接串；真实值只在运行时使用
 export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
 export BENCH_DB_CPU_CORES=4
 export BENCH_DB_MEM_MB=8192
@@ -131,12 +137,19 @@ export BENCH_NETWORK_PATH='压测客户端 → 同机回环 → 容器端口映�
 python -m bench.all
 ```
 
-`python -m bench.all` 是唯一入口，按序执行：三档测量（`bench.run`，内置六条负向）→
+容器已存在、且已导出 `BENCH_PG_PASSWORD` 与 `BENCH_DB_PORT` 时，也可以合成一条：
+
+```bash
+python -m bench.all --provision
+```
+
+`python -m bench.all` 按序执行：规格守卫 → 三档测量（`bench.run`，内置六条负向）→
 `bench.render` → `bench.verify` → `pytest` → 六条负向独立复跑 → 截图。任一步非零则整体
 退出非零；截图失败只记 WARN，因为无头浏览器不是基准必需。每步 EXIT 与关键行写入
 `docs/checks/run-all.log`，每个数据量的完整日志仍在 `docs/checks/bench-<数据量>.log`。
 
-环境变量是本次实测值；`BENCH_DB_*` 缺省也能跑，报告会标「未声明」。
+环境变量是本次实测值；`BENCH_DB_*` 缺省也能跑，报告会标「未声明」，但规格守卫会要求
+显式 4 / 8192（或容器取证）才放行。
 
 ### 可选的分步排查
 
@@ -151,7 +164,11 @@ python -m bench.verify
 python -m pytest tests -q
 # 只压采集接口、验证单批条数影响（A/B 数据来源）
 python -m bench.run --sizes 100000,500000 --api-batch 50 --api-only --label batch50
-# 截图（无头浏览器；失败可跳过）
+# 只做规格守卫（不测量）
+python -m bench.spec
+# 只起库/复用并取证
+python -m bench.provision
+# 截图（无头浏览器；失败记 WARN）
 python scripts/make_screenshots.py
 ```
 
@@ -204,8 +221,10 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 - `docs/checks/bench-10000.log`、`bench-100000.log`、`bench-500000.log`：真实运行日志，
   每条指标一行 `metric 名称=值`。
 - `docs/checks/bench-run.log`：本次全量复跑的完整控制台输出（三个数据量 + 负向用例）。
-- `docs/checks/run-all.log`：`python -m bench.all` 六步的 EXIT、耗时与关键输出，末行 `run-all: PASS`。
-- `docs/checks/container-spec.log`：容器 CPU / 内存限额与数据库版本、关键参数的只读取证输出。
+- `docs/checks/run-all.log`：`python -m bench.all` 各步（规格守卫 + 测量链六步）的 EXIT、耗时与关键输出，末行 `run-all: PASS`。
+- `docs/checks/spec-check.log`：规格守卫的逐行判定（容器限额或环境变量声明）。
+- `docs/checks/spec-check-24core.log`、`spec-check-fallback.log`、`provision-nodocker.log`：24 核声明 FAIL、无容器 4/8 WARN、无 Docker EXIT=2 的真实输出。
+- `docs/checks/container-spec.log`：`bench.provision` 现跑的容器 CPU / 内存限额、`pg_settings` 与数据库版本取证。
 - `docs/checks/env.log`：环境探测原始输出，含数据库版本、关键参数与本次实测的往返 P50/P95。
 - `docs/checks/bench-negative.log`：负向用例的期望值与实测值。
 - `docs/checks/metrics.json`：报告与日志共用的指标源。

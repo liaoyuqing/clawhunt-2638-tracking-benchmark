@@ -1,0 +1,1 @@
+spec_check source=docker container=pg16bench nano_cpus=4000000000 memory_bytes=8589934592 cpu_limit=4.0 mem_limit_mb=8192 running=yes result=pass

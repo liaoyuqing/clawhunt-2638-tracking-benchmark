@@ -20,15 +20,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHECKS = ROOT / "docs" / "checks"
 
-BROWSERS = [
-    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-]
+def _installed_browsers() -> list[str]:
+    roots = [
+        os.environ.get("ProgramFiles(x86)", ""),
+        os.environ.get("ProgramFiles", ""),
+        os.environ.get("LOCALAPPDATA", ""),
+    ]
+    relatives = [
+        r"Microsoft\Edge\Application\msedge.exe",
+        r"Google\Chrome\Application\chrome.exe",
+    ]
+    return [str(Path(root) / rel) for root in roots if root for rel in relatives]
+
+
+BROWSERS = _installed_browsers()
 
 
 def find_browser() -> str:
+    override = os.environ.get("BENCH_BROWSER", "").strip()
+    if override and Path(override).exists():
+        return override
     for candidate in BROWSERS:
         if Path(candidate).exists():
             return candidate
