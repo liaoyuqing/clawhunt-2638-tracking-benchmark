@@ -1,0 +1,363 @@
+===== bench.all started_at=2026-12-08T05:48:39Z =====
+
+[1/6] bench.run :: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m bench.run --sizes 10000,100000,500000
+  [2026-12-08T05:48:40Z] database_name=loadbench created_now=no
+  [2026-12-08T05:48:40Z] env cpu_label=13th Gen Intel(R) Core(TM) i9-13900HX
+  [2026-12-08T05:48:40Z] env physical_cores=24
+  [2026-12-08T05:48:40Z] env logical_cores=32
+  [2026-12-08T05:48:40Z] env ram_gb=31.7
+  [2026-12-08T05:48:40Z] env os=Windows-10-10.0.26300-SP0
+  [2026-12-08T05:48:40Z] env python=3.11.9
+  [2026-12-08T05:48:40Z] env pg_version=16.16 (Debian 16.16-1.pgdg13+1)
+  [2026-12-08T05:48:40Z] env shared_buffers=2GB
+  [2026-12-08T05:48:40Z] env max_connections=200
+  [2026-12-08T05:48:40Z] env db_location=same host, container port mapping
+  [2026-12-08T05:48:40Z] env db_name=loadbench
+  [2026-12-08T05:48:40Z] env db_cpu_cores=4
+  [2026-12-08T05:48:40Z] env db_mem_mb=8192
+  [2026-12-08T05:48:40Z] env db_cpu_label=13th Gen Intel(R) Core(TM) i9-13900HX (cgroup 4 vCPU)
+  [2026-12-08T05:48:40Z] env db_os=Debian 13 / PostgreSQL 16.16
+  [2026-12-08T05:48:40Z] env db_scope=Docker cgroup 4 vCPU / 8 GiB
+  [2026-12-08T05:48:40Z] env network_path=client -> same-host loopback -> container mapping
+  [2026-12-08T05:48:40Z] metric db_rtt_p50_ms=0.9
+  [2026-12-08T05:48:40Z] metric db_rtt_p95_ms=1.2
+  [2026-12-08T05:48:40Z] metric db_rtt_samples=100
+  [2026-12-08T05:48:40Z] ===== size=10000 =====
+  [2026-12-08T05:48:40Z] phase=generate rows=10000 seconds=0.12
+  [2026-12-08T05:48:40Z] phase=schema tables=events,daily_rollup partitions=8
+  [2026-12-08T05:48:44Z] phase=api_ingest endpoint=/v1/events/batch concurrency=50 batch=25 requests=400 service=child_process
+  [2026-12-08T05:48:44Z] metric api_batch_size=25
+  [2026-12-08T05:48:45Z] metric api_requests=400
+  [2026-12-08T05:48:45Z] metric api_accept_rps=578.8
+  [2026-12-08T05:48:45Z] metric api_accept_events_per_s=14470
+  [2026-12-08T05:48:45Z] metric api_p50_ms=82.5
+  [2026-12-08T05:48:45Z] metric api_p95_ms=116.2
+  [2026-12-08T05:48:45Z] metric api_p99_ms=116.8
+  [2026-12-08T05:48:45Z] metric api_errors=0
+  [2026-12-08T05:48:45Z] metric api_drain_s=0.00
+  [2026-12-08T05:48:45Z] metric api_e2e_events_per_s=14470
+  [2026-12-08T05:48:45Z] metric api_flushes=6
+  [2026-12-08T05:48:45Z] metric api_flush_avg_ms=144.7
+  [2026-12-08T05:48:45Z] metric api_flush_rows_avg=1667
+  [2026-12-08T05:48:45Z] metric api_pipeline_errors=0
+  [2026-12-08T05:48:45Z] metric rows_stored=10000
+  [2026-12-08T05:48:45Z] check api_rows_match=pass (10000 stored vs 10000 sent)
+  [2026-12-08T05:48:45Z] check api_p95_target=pass (116.2 ms vs 200 ms)
+  [2026-12-08T05:48:47Z] phase=api_ingest_sync endpoint=/v1/events/batch-sync concurrency=50 sample_rows=10000 batch=25 requests=400
+  [2026-12-08T05:48:48Z] metric sync_requests=400
+  [2026-12-08T05:48:48Z] metric sync_rps=367.6
+  [2026-12-08T05:48:48Z] metric sync_p50_ms=118.2
+  [2026-12-08T05:48:48Z] metric sync_p95_ms=230.1
+  [2026-12-08T05:48:48Z] metric sync_errors=0
+  [2026-12-08T05:48:48Z] metric rows_stored_after_sync=10000
+  [2026-12-08T05:48:48Z] check sync_rows_match=pass (10000 stored vs 10000 sampled)
+  [2026-12-08T05:48:48Z] phase=copy_direct rows=10000
+  [2026-12-08T05:48:48Z] metric copy_direct_seconds=0.19
+  [2026-12-08T05:48:48Z] metric copy_direct_csv_mb=2.4
+  [2026-12-08T05:48:48Z] metric copy_direct_rows_per_s=52492
+  [2026-12-08T05:48:48Z] metric copy_direct_mb_s=12.69
+  [2026-12-08T05:48:48Z] check copy_direct_rows_match=pass (10000 stored vs 10000)
+  [2026-12-08T05:48:49Z] phase=copy_merge rows=10000 shard_rows=50000
+  [2026-12-08T05:48:49Z] metric copy_merge_seconds=0.21
+  [2026-12-08T05:48:49Z] metric copy_merge_csv_mb=2.4
+  [2026-12-08T05:48:49Z] metric copy_merge_rows_per_s=46626
+  [2026-12-08T05:48:49Z] metric copy_merge_mb_s=11.27
+  [2026-12-08T05:48:49Z] metric copy_merge_shards=1
+  [2026-12-08T05:48:49Z] metric copy_merge_shard_rows=50000
+  [2026-12-08T05:48:49Z] metric copy_merge_shard_p50_ms=212.6
+  [2026-12-08T05:48:49Z] metric copy_merge_shard_p95_ms=212.6
+  [2026-12-08T05:48:49Z] metric copy_merge_shard_p99_ms=212.6
+  [2026-12-08T05:48:49Z] metric copy_merge_shard_max_ms=212.6
+  [2026-12-08T05:48:49Z] metric copy_merge_shard_rps_p50=47036
+  [2026-12-08T05:48:49Z] metric copy_merge_inserted=10000
+  [2026-12-08T05:48:49Z] check copy_merge_rows_match=pass (10000 stored vs 10000)
+  [2026-12-08T05:48:49Z] phase=rollup days=7 group_by=day,contact,event_name
+  [2026-12-08T05:48:49Z] metric rollup_seconds=0.06
+  [2026-12-08T05:48:49Z] metric rollup_rows=9615
+  [2026-12-08T05:48:49Z] metric rollup_expected_rows=9615
+  [2026-12-08T05:48:49Z] check rollup_consistent=pass (9615 rows stored, 9615 expected)
+  [2026-12-08T05:48:49Z] check rollup_event_total=pass (10000 events summed vs 10000)
+  [2026-12-08T05:48:49Z] phase=query_p95 iterations=100 warmup=10
+  [2026-12-08T05:48:49Z] metric query_contact_p50_ms=1.1
+  [2026-12-08T05:48:49Z] metric query_contact_p95_ms=1.5
+  [2026-12-08T05:48:49Z] metric query_contact_p99_ms=1.7
+  [2026-12-08T05:48:49Z] metric query_event_p50_ms=2.6
+  [2026-12-08T05:48:49Z] metric query_event_p95_ms=3.4
+  [2026-12-08T05:48:49Z] metric query_event_p99_ms=3.7
+  [2026-12-08T05:48:49Z] metric events_total_mb=6.5
+  [2026-12-08T05:48:49Z] metric rollup_total_mb=1.8
+  [2026-12-08T05:48:49Z] metric partitions=8
+  [2026-12-08T05:48:49Z] plan_rollup Aggregate
+  [2026-12-08T05:48:49Z] plan_rollup   ->  Index Only Scan using events_p20261116_org_id_event_name_occurred_at_idx on events_p20261116 events
+  [2026-12-08T05:48:49Z] plan_rollup         Index Cond: ((occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone))
+  [2026-12-08T05:48:49Z] plan_contact Limit
+  [2026-12-08T05:48:49Z] plan_contact   ->  Merge Append
+  [2026-12-08T05:48:49Z] plan_contact         Sort Key: events.occurred_at DESC
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261116_org_id_contact_id_occurred_at_idx on events_p20261116 events_1
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261117_org_id_contact_id_occurred_at_idx on events_p20261117 events_2
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261118_org_id_contact_id_occurred_at_idx on events_p20261118 events_3
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261119_org_id_contact_id_occurred_at_idx on events_p20261119 events_4
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261120_org_id_contact_id_occurred_at_idx on events_p20261120 events_5
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261121_org_id_contact_id_occurred_at_idx on events_p20261121 events_6
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_p20261122_org_id_contact_id_occurred_at_idx on events_p20261122 events_7
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_contact         ->  Index Scan using events_pdefault_org_id_contact_id_occurred_at_idx on events_pdefault events_8
+  [2026-12-08T05:48:49Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '01b3bb71-48c4-5159-9a9f-afec3b4b659d'::uuid))
+  [2026-12-08T05:48:49Z] plan_event Aggregate
+  [2026-12-08T05:48:49Z] plan_event   ->  Index Only Scan using events_p20261116_org_id_event_name_occurred_at_idx on events_p20261116 events
+  [2026-12-08T05:48:49Z] plan_event         Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'member.profile.view'::text) AND (occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone))
+  [2026-12-08T05:48:49Z] check copy_merge_target=pass (46626 rows/s vs 5000)
+  [2026-12-08T05:48:49Z] ===== size=10000 done in 9.40 s =====
+  [2026-12-08T05:48:49Z] ===== size=100000 =====
+  [2026-12-08T05:48:51Z] phase=generate rows=100000 seconds=1.91
+  [2026-12-08T05:48:52Z] phase=schema tables=events,daily_rollup partitions=8
+  [2026-12-08T05:48:53Z] phase=api_ingest endpoint=/v1/events/batch concurrency=50 batch=25 requests=4000 service=child_process
+  [2026-12-08T05:48:53Z] metric api_batch_size=25
+  [2026-12-08T05:48:59Z] metric api_requests=4000
+  [2026-12-08T05:48:59Z] metric api_accept_rps=771.7
+  [2026-12-08T05:48:59Z] metric api_accept_events_per_s=19293
+  [2026-12-08T05:48:59Z] metric api_p50_ms=53.2
+  [2026-12-08T05:48:59Z] metric api_p95_ms=129.1
+  [2026-12-08T05:48:59Z] metric api_p99_ms=152.6
+  [2026-12-08T05:48:59Z] metric api_errors=0
+  [2026-12-08T05:48:59Z] metric api_drain_s=0.00
+  [2026-12-08T05:48:59Z] metric api_e2e_events_per_s=19293
+  [2026-12-08T05:48:59Z] metric api_flushes=30
+  [2026-12-08T05:48:59Z] metric api_flush_avg_ms=172.7
+  [2026-12-08T05:48:59Z] metric api_flush_rows_avg=3333
+  [2026-12-08T05:48:59Z] metric api_pipeline_errors=0
+  [2026-12-08T05:48:59Z] metric rows_stored=100000
+  [2026-12-08T05:48:59Z] check api_rows_match=pass (100000 stored vs 100000 sent)
+  [2026-12-08T05:48:59Z] check api_p95_target=pass (129.1 ms vs 200 ms)
+  [2026-12-08T05:49:00Z] phase=api_ingest_sync endpoint=/v1/events/batch-sync concurrency=50 sample_rows=25000 batch=25 requests=1000
+  [2026-12-08T05:49:04Z] metric sync_requests=1000
+  [2026-12-08T05:49:04Z] metric sync_rps=310.6
+  [2026-12-08T05:49:04Z] metric sync_p50_ms=151.9
+  [2026-12-08T05:49:04Z] metric sync_p95_ms=229.3
+  [2026-12-08T05:49:04Z] metric sync_errors=0
+  [2026-12-08T05:49:04Z] metric rows_stored_after_sync=25000
+  [2026-12-08T05:49:04Z] check sync_rows_match=pass (25000 stored vs 25000 sampled)
+  [2026-12-08T05:49:04Z] phase=copy_direct rows=100000
+  [2026-12-08T05:49:08Z] metric copy_direct_seconds=2.34
+  [2026-12-08T05:49:08Z] metric copy_direct_csv_mb=24.2
+  [2026-12-08T05:49:08Z] metric copy_direct_rows_per_s=42776
+  [2026-12-08T05:49:08Z] metric copy_direct_mb_s=10.34
+  [2026-12-08T05:49:08Z] check copy_direct_rows_match=pass (100000 stored vs 100000)
+  [2026-12-08T05:49:08Z] phase=copy_merge rows=100000 shard_rows=50000
+  [2026-12-08T05:49:13Z] metric copy_merge_seconds=3.02
+  [2026-12-08T05:49:13Z] metric copy_merge_csv_mb=24.2
+  [2026-12-08T05:49:13Z] metric copy_merge_rows_per_s=33166
+  [2026-12-08T05:49:13Z] metric copy_merge_mb_s=8.02
+  [2026-12-08T05:49:13Z] metric copy_merge_shards=2
+  [2026-12-08T05:49:13Z] metric copy_merge_shard_rows=50000
+  [2026-12-08T05:49:13Z] metric copy_merge_shard_p50_ms=1404.5
+  [2026-12-08T05:49:13Z] metric copy_merge_shard_p95_ms=1583.7
+  [2026-12-08T05:49:13Z] metric copy_merge_shard_p99_ms=1583.7
+  [2026-12-08T05:49:13Z] metric copy_merge_shard_max_ms=1583.7
+  [2026-12-08T05:49:13Z] metric copy_merge_shard_rps_p50=31572
+  [2026-12-08T05:49:13Z] metric copy_merge_inserted=100000
+  [2026-12-08T05:49:13Z] check copy_merge_rows_match=pass (100000 stored vs 100000)
+  [2026-12-08T05:49:13Z] phase=rollup days=7 group_by=day,contact,event_name
+  [2026-12-08T05:49:14Z] metric rollup_seconds=0.71
+  [2026-12-08T05:49:14Z] metric rollup_rows=68928
+  [2026-12-08T05:49:14Z] metric rollup_expected_rows=68928
+  [2026-12-08T05:49:14Z] check rollup_consistent=pass (68928 rows stored, 68928 expected)
+  [2026-12-08T05:49:14Z] check rollup_event_total=pass (100000 events summed vs 100000)
+  [2026-12-08T05:49:14Z] phase=query_p95 iterations=100 warmup=10
+  [2026-12-08T05:49:15Z] metric query_contact_p50_ms=2.3
+  [2026-12-08T05:49:15Z] metric query_contact_p95_ms=4.5
+  [2026-12-08T05:49:15Z] metric query_contact_p99_ms=9.5
+  [2026-12-08T05:49:15Z] metric query_event_p50_ms=3.6
+  [2026-12-08T05:49:15Z] metric query_event_p95_ms=4.5
+  [2026-12-08T05:49:15Z] metric query_event_p99_ms=5.3
+  [2026-12-08T05:49:15Z] metric events_total_mb=56.9
+  [2026-12-08T05:49:15Z] metric rollup_total_mb=12.8
+  [2026-12-08T05:49:15Z] metric partitions=8
+  [2026-12-08T05:49:15Z] plan_rollup Aggregate
+  [2026-12-08T05:49:15Z] plan_rollup   ->  Index Only Scan using events_p20261116_org_id_event_name_occurred_at_idx on events_p20261116 events
+  [2026-12-08T05:49:15Z] plan_rollup         Index Cond: ((occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone))
+  [2026-12-08T05:49:15Z] plan_contact Limit
+  [2026-12-08T05:49:15Z] plan_contact   ->  Merge Append
+  [2026-12-08T05:49:15Z] plan_contact         Sort Key: events.occurred_at DESC
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261116_org_id_contact_id_occurred_at_idx on events_p20261116 events_1
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261117_org_id_contact_id_occurred_at_idx on events_p20261117 events_2
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261118_org_id_contact_id_occurred_at_idx on events_p20261118 events_3
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261119_org_id_contact_id_occurred_at_idx on events_p20261119 events_4
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261120_org_id_contact_id_occurred_at_idx on events_p20261120 events_5
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261121_org_id_contact_id_occurred_at_idx on events_p20261121 events_6
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_p20261122_org_id_contact_id_occurred_at_idx on events_p20261122 events_7
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_contact         ->  Index Scan using events_pdefault_org_id_contact_id_occurred_at_idx on events_pdefault events_8
+  [2026-12-08T05:49:15Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = '3a32a5d2-182f-5424-99fd-3633888250a0'::uuid))
+  [2026-12-08T05:49:15Z] plan_event Aggregate
+  [2026-12-08T05:49:15Z] plan_event   ->  Index Only Scan using events_p20261116_org_id_event_name_occurred_at_idx on events_p20261116 events
+  [2026-12-08T05:49:15Z] plan_event         Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone))
+  [2026-12-08T05:49:15Z] check copy_merge_target=pass (33166 rows/s vs 5000)
+  [2026-12-08T05:49:15Z] check rollup_target=pass (0.71 s vs 60 s)
+  [2026-12-08T05:49:15Z] ===== size=100000 done in 25.87 s =====
+  [2026-12-08T05:49:15Z] ===== size=500000 =====
+  [2026-12-08T05:49:26Z] phase=generate rows=500000 seconds=10.45
+  [2026-12-08T05:49:26Z] phase=schema tables=events,daily_rollup partitions=8
+  [2026-12-08T05:49:29Z] phase=api_ingest endpoint=/v1/events/batch concurrency=50 batch=25 requests=20000 service=child_process
+  [2026-12-08T05:49:29Z] metric api_batch_size=25
+  [2026-12-08T05:50:02Z] metric api_requests=20000
+  [2026-12-08T05:50:02Z] metric api_accept_rps=651.8
+  [2026-12-08T05:50:02Z] metric api_accept_events_per_s=16294
+  [2026-12-08T05:50:02Z] metric api_p50_ms=60.9
+  [2026-12-08T05:50:02Z] metric api_p95_ms=142.2
+  [2026-12-08T05:50:02Z] metric api_p99_ms=156.0
+  [2026-12-08T05:50:02Z] metric api_errors=0
+  [2026-12-08T05:50:02Z] metric api_drain_s=0.00
+  [2026-12-08T05:50:02Z] metric api_e2e_events_per_s=16294
+  [2026-12-08T05:50:02Z] metric api_flushes=137
+  [2026-12-08T05:50:02Z] metric api_flush_avg_ms=223.5
+  [2026-12-08T05:50:02Z] metric api_flush_rows_avg=3650
+  [2026-12-08T05:50:02Z] metric api_pipeline_errors=0
+  [2026-12-08T05:50:02Z] metric rows_stored=500000
+  [2026-12-08T05:50:02Z] check api_rows_match=pass (500000 stored vs 500000 sent)
+  [2026-12-08T05:50:02Z] check api_p95_target=pass (142.2 ms vs 200 ms)
+  [2026-12-08T05:50:04Z] phase=api_ingest_sync endpoint=/v1/events/batch-sync concurrency=50 sample_rows=25000 batch=25 requests=1000
+  [2026-12-08T05:50:07Z] metric sync_requests=1000
+  [2026-12-08T05:50:07Z] metric sync_rps=309.8
+  [2026-12-08T05:50:07Z] metric sync_p50_ms=148.1
+  [2026-12-08T05:50:07Z] metric sync_p95_ms=226.0
+  [2026-12-08T05:50:07Z] metric sync_errors=0
+  [2026-12-08T05:50:07Z] metric rows_stored_after_sync=25000
+  [2026-12-08T05:50:07Z] check sync_rows_match=pass (25000 stored vs 25000 sampled)
+  [2026-12-08T05:50:07Z] phase=copy_direct rows=500000
+  [2026-12-08T05:50:28Z] metric copy_direct_seconds=12.10
+  [2026-12-08T05:50:28Z] metric copy_direct_csv_mb=120.9
+  [2026-12-08T05:50:28Z] metric copy_direct_rows_per_s=41320
+  [2026-12-08T05:50:28Z] metric copy_direct_mb_s=9.99
+  [2026-12-08T05:50:28Z] check copy_direct_rows_match=pass (500000 stored vs 500000)
+  [2026-12-08T05:50:28Z] phase=copy_merge rows=500000 shard_rows=50000
+  [2026-12-08T05:50:54Z] metric copy_merge_seconds=17.26
+  [2026-12-08T05:50:54Z] metric copy_merge_csv_mb=120.9
+  [2026-12-08T05:50:54Z] metric copy_merge_rows_per_s=28974
+  [2026-12-08T05:50:54Z] metric copy_merge_mb_s=7.01
+  [2026-12-08T05:50:54Z] metric copy_merge_shards=10
+  [2026-12-08T05:50:54Z] metric copy_merge_shard_rows=50000
+  [2026-12-08T05:50:54Z] metric copy_merge_shard_p50_ms=1635.9
+  [2026-12-08T05:50:54Z] metric copy_merge_shard_p95_ms=2177.7
+  [2026-12-08T05:50:54Z] metric copy_merge_shard_p99_ms=2177.7
+  [2026-12-08T05:50:54Z] metric copy_merge_shard_max_ms=2177.7
+  [2026-12-08T05:50:54Z] metric copy_merge_shard_rps_p50=28505
+  [2026-12-08T05:50:54Z] metric copy_merge_inserted=500000
+  [2026-12-08T05:50:54Z] check copy_merge_rows_match=pass (500000 stored vs 500000)
+  [2026-12-08T05:50:54Z] phase=rollup days=7 group_by=day,contact,event_name
+  [2026-12-08T05:50:56Z] metric rollup_seconds=1.55
+  [2026-12-08T05:50:56Z] metric rollup_rows=123636
+  [2026-12-08T05:50:56Z] metric rollup_expected_rows=123636
+  [2026-12-08T05:50:56Z] check rollup_consistent=pass (123636 rows stored, 123636 expected)
+  [2026-12-08T05:50:56Z] check rollup_event_total=pass (500000 events summed vs 500000)
+  [2026-12-08T05:50:56Z] phase=query_p95 iterations=100 warmup=10
+  [2026-12-08T05:50:57Z] metric query_contact_p50_ms=1.9
+  [2026-12-08T05:50:57Z] metric query_contact_p95_ms=2.4
+  [2026-12-08T05:50:57Z] metric query_contact_p99_ms=3.0
+  [2026-12-08T05:50:57Z] metric query_event_p50_ms=6.2
+  [2026-12-08T05:50:57Z] metric query_event_p95_ms=7.7
+  [2026-12-08T05:50:57Z] metric query_event_p99_ms=8.3
+  [2026-12-08T05:50:57Z] metric events_total_mb=282.0
+  [2026-12-08T05:50:57Z] metric rollup_total_mb=25.2
+  [2026-12-08T05:50:57Z] metric partitions=8
+  [2026-12-08T05:50:58Z] plan_rollup Aggregate
+  [2026-12-08T05:50:58Z] plan_rollup   ->  Seq Scan on events_p20261116 events
+  [2026-12-08T05:50:58Z] plan_rollup         Filter: ((deleted_at IS NULL) AND (occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone))
+  [2026-12-08T05:50:58Z] plan_contact Limit
+  [2026-12-08T05:50:58Z] plan_contact   ->  Merge Append
+  [2026-12-08T05:50:58Z] plan_contact         Sort Key: events.occurred_at DESC
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261116_org_id_contact_id_occurred_at_idx on events_p20261116 events_1
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261117_org_id_contact_id_occurred_at_idx on events_p20261117 events_2
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261118_org_id_contact_id_occurred_at_idx on events_p20261118 events_3
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261119_org_id_contact_id_occurred_at_idx on events_p20261119 events_4
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261120_org_id_contact_id_occurred_at_idx on events_p20261120 events_5
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261121_org_id_contact_id_occurred_at_idx on events_p20261121 events_6
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_p20261122_org_id_contact_id_occurred_at_idx on events_p20261122 events_7
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_contact         ->  Index Scan using events_pdefault_org_id_contact_id_occurred_at_idx on events_pdefault events_8
+  [2026-12-08T05:50:58Z] plan_contact               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (contact_id = 'd0605254-1043-5b64-9afb-2df84a57fa73'::uuid))
+  [2026-12-08T05:50:58Z] plan_event Aggregate
+  [2026-12-08T05:50:58Z] plan_event   ->  Bitmap Heap Scan on events_p20261116 events
+  [2026-12-08T05:50:58Z] plan_event         Recheck Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone) AND (deleted_at IS NULL))
+  [2026-12-08T05:50:58Z] plan_event         ->  Bitmap Index Scan on events_p20261116_org_id_event_name_occurred_at_idx
+  [2026-12-08T05:50:58Z] plan_event               Index Cond: ((org_id = 'd4aef66f-48d5-5168-9e41-aba724031e9a'::uuid) AND (event_name = 'miniapp.launch'::text) AND (occurred_at >= '2026-11-16 00:00:00+00'::timestamp with time zone) AND (occurred_at < '2026-11-17 00:00:00+00'::timestamp with time zone))
+  [2026-12-08T05:50:58Z] check copy_merge_target=pass (28974 rows/s vs 5000)
+  [2026-12-08T05:50:58Z] ===== size=500000 done in 102.75 s =====
+  [2026-12-08T05:50:59Z] ===== negative and boundary cases =====
+  [2026-12-08T05:51:00Z] phase=negative service=child_process endpoint=/v1/events/batch
+  [2026-12-08T05:51:01Z] case batch_empty expected=HTTP 422 code=batch_empty actual=HTTP 422 code=batch_empty result=pass
+  [2026-12-08T05:51:01Z] case batch_too_large expected=HTTP 422 code=batch_too_large for 1001 items actual=HTTP 422 code=batch_too_large result=pass
+  [2026-12-08T05:51:01Z] case retry_idempotent expected=first accepted=5, retry accepted=0, stored rows=5 actual=first accepted=5, retry accepted=0, stored rows=5 result=pass
+  [2026-12-08T05:51:01Z] case duplicate_in_batch expected=accepted=2, duplicates_in_batch=1, stored rows=2 actual=accepted=2, duplicates_in_batch=1, stored rows=2 result=pass
+  [2026-12-08T05:51:01Z] case soft_delete_visible_rows expected=6 stored, 2 soft-deleted, 4 visible through the API query actual=stored=6, visible=4 result=pass
+  [2026-12-08T05:51:01Z] case soft_delete_rollup expected=daily rollup counts 4 events for the soft-deleted contact actual=rollup event_count sum=4, rollup rows written=17668 result=pass
+  [2026-12-08T05:51:01Z] negative_total=6 passed=6
+  
+  report written: docs/bench-report.md, docs/bench-report.html
+  logs written: docs/checks/bench-*.log, docs/checks/env.log, docs/checks/metrics.json
+  next: python -m bench.verify
+[1/6] bench.run EXIT=0 status=PASS seconds=142.1
+
+[2/6] bench.render :: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m bench.render
+  report re-rendered: docs/bench-report.md, docs/bench-report.html
+  evidence folded from: docs/checks/metrics.json and docs/checks/tune-*.log
+[2/6] bench.render EXIT=0 status=PASS seconds=0.2
+
+[3/6] bench.verify :: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m bench.verify
+  verify_report generated_at=2026-12-08T05:48:40Z
+  compared_pairs=117 matched=117 mismatched=0
+  negative_cases_passed=6 failed=0
+  RESULT: PASS
+[3/6] bench.verify EXIT=0 status=PASS seconds=0.2
+
+[4/6] pytest :: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m pytest -q tests
+  .........                                                                [100%]
+  9 passed in 2.10s
+[4/6] pytest EXIT=0 status=PASS seconds=5.7
+
+[5/6] negative :: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m bench.run --negative-only
+  [2026-12-08T05:51:09Z] ===== negative and boundary cases =====
+  [2026-12-08T05:51:10Z] phase=negative service=child_process endpoint=/v1/events/batch
+  [2026-12-08T05:51:11Z] case batch_empty expected=HTTP 422 code=batch_empty actual=HTTP 422 code=batch_empty result=pass
+  [2026-12-08T05:51:11Z] case batch_too_large expected=HTTP 422 code=batch_too_large for 1001 items actual=HTTP 422 code=batch_too_large result=pass
+  [2026-12-08T05:51:11Z] case retry_idempotent expected=first accepted=5, retry accepted=0, stored rows=5 actual=first accepted=5, retry accepted=0, stored rows=5 result=pass
+  [2026-12-08T05:51:11Z] case duplicate_in_batch expected=accepted=2, duplicates_in_batch=1, stored rows=2 actual=accepted=2, duplicates_in_batch=1, stored rows=2 result=pass
+  [2026-12-08T05:51:11Z] case soft_delete_visible_rows expected=6 stored, 2 soft-deleted, 4 visible through the API query actual=stored=6, visible=4 result=pass
+  [2026-12-08T05:51:11Z] case soft_delete_rollup expected=daily rollup counts 4 events for the soft-deleted contact actual=rollup event_count sum=4, rollup rows written=17668 result=pass
+  [2026-12-08T05:51:11Z] negative_total=6 passed=6
+  negative_total=6 passed=6
+[5/6] negative EXIT=0 status=PASS seconds=3.2
+
+[6/6] screenshots :: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe scripts/make_screenshots.py
+  bench-report.png (1500, 6747)
+  bench-run-terminal.png (1500, 1962)
+  screenshots written to docs/checks
+[6/6] screenshots EXIT=0 status=PASS seconds=11.4
+
+===== summary =====
+bench.run      PASS EXIT=0
+bench.render   PASS EXIT=0
+bench.verify   PASS EXIT=0
+pytest         PASS EXIT=0
+negative       PASS EXIT=0
+screenshots    PASS EXIT=0
+run-all: PASS
+log: docs/checks/run-all.log

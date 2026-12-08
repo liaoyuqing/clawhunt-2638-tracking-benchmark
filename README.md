@@ -21,7 +21,8 @@
 | `bench/report.py` | 报告渲染（Markdown + HTML，数字与日志同源） |
 | `bench/render.py` | 从 `metrics.json` 重新渲染报告，不重跑测量 |
 | `bench/verify.py` | 把报告里的每个数字与归档日志逐项比对 |
-| `bench/run.py` | 一键复跑入口 |
+| `bench/all.py` | 单命令入口：测量 → 渲染 → 校验 → pytest → 负向复跑 → 截图，汇总到 `run-all.log` |
+| `bench/run.py` | 测量主程序（三档 + 负向），也是 `bench.all` 的第一步 |
 | `docs/bench-report.md` | 基准报告（脚本生成，请勿手改） |
 | `docs/bench-report-2vcpu.md` | 对照报告：2 vCPU 云实例（上一轮原文，只作平台规格对照） |
 | `docs/checks/` | 真实运行日志、指标 JSON、截图与比对结果 |
@@ -87,7 +88,7 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 
 ## 起库（4 核 8 GB 容器）
 
-没有现成 PG16 时，用官方镜像起一个受 cgroup 限额的实例（命令可直接粘贴，尖括号是运行时替换的占位值）：
+没有现成 PG16 时，用官方镜像起一个受 cgroup 限额的实例（命令可直接粘贴，尖括号内容在运行时替换为真实值）：
 
 ```bash
 docker run -d --name pg16bench --cpus=4 --memory=8g \
@@ -106,25 +107,16 @@ docker exec pg16bench pg_isready -U postgres -d loadbench
 ```
 
 `<host_port>` 是本机回环上映射到容器 5432 的端口；压测客户端与容器在同一台机器，
-走回环而不是公网。`DATABASE_URL` 用同一组占位值导出：
+走回环而不是公网。`DATABASE_URL` 用同一组真实值导出：
 
 ```bash
 export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
 ```
 
+上面的 `-c` 参数是本次实测配置，bench 不校验也不强制；用默认配置同样能跑，
+只是数字会变，`docs/checks/env.log` 会如实记录当轮 `pg_settings` 的实际值。
+
 ## 一键复跑
-
-```bash
-python -m bench.run --sizes 10000,100000,500000
-```
-
-这条命令依次完成：生成 1 万 / 10 万 / 50 万条虚构事件 → 异步采集接口压测（并发 50）→
-同步写入路径压测（每个数据量固定 2.5 万条样本）→ COPY 纯写入 → COPY + 去重入库 →
-日汇总 → 两类查询 P95 → 负向与边界用例 → 渲染 `docs/bench-report.md` 与
-`docs/bench-report.html`。每个数据量的完整日志写入 `docs/checks/bench-<数据量>.log`，
-指标汇总写入 `docs/checks/metrics.json`。
-
-本次验收所用的环境变量（占位值，实际值只在运行时给出）：
 
 ```bash
 export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
@@ -135,31 +127,31 @@ export BENCH_DB_OS='Debian 13 / PostgreSQL 16.16'
 export BENCH_DB_SCOPE='Docker 容器 cgroup 限额 4 vCPU / 8 GiB，宿主机独占'
 export BENCH_DB_LOCATION='同机（Docker 容器，回环地址连映射端口）'
 export BENCH_NETWORK_PATH='压测客户端 → 同机回环 → 容器端口映射（无 VPN、无隧道）'
+
+python -m bench.all
+```
+
+`python -m bench.all` 是唯一入口，按序执行：三档测量（`bench.run`，内置六条负向）→
+`bench.render` → `bench.verify` → `pytest` → 六条负向独立复跑 → 截图。任一步非零则整体
+退出非零；截图失败只记 WARN，因为无头浏览器不是基准必需。每步 EXIT 与关键行写入
+`docs/checks/run-all.log`，每个数据量的完整日志仍在 `docs/checks/bench-<数据量>.log`。
+
+环境变量是本次实测值；`BENCH_DB_*` 缺省也能跑，报告会标「未声明」。
+
+### 可选的分步排查
+
+```bash
+# 只跑测量并渲染报告
 python -m bench.run --sizes 10000,100000,500000
-```
-
-跑完再执行一致性比对（报告数字与归档日志逐项字符级相等）：
-
-```bash
-python -m bench.verify
-```
-
-只压采集接口、单独验证单批条数的影响（报告「调优 A/B 实测」一节的数据来源）：
-
-```bash
-python -m bench.run --sizes 100000,500000 --api-batch 50 --api-only --label batch50
-```
-
-归档证据增补后重渲染报告（不重跑测量）：
-
-```bash
+# 重渲染（不重跑测量）
 python -m bench.render
-```
-
-单元测试与截图：
-
-```bash
+# 报告数字与归档日志一致性
+python -m bench.verify
+# 单元测试
 python -m pytest tests -q
+# 只压采集接口、验证单批条数影响（A/B 数据来源）
+python -m bench.run --sizes 100000,500000 --api-batch 50 --api-only --label batch50
+# 截图（无头浏览器；失败可跳过）
 python scripts/make_screenshots.py
 ```
 

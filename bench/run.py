@@ -397,6 +397,16 @@ async def run_negative_cases(dsn: str) -> list[dict]:
     return cases
 
 
+async def run_negative_only() -> int:
+    """Run only the six negative/boundary cases, for the bench.all pipeline."""
+    dsn = config.database_url()
+    config.CHECKS_DIR.mkdir(parents=True, exist_ok=True)
+    cases = await run_negative_cases(dsn)
+    passed = sum(1 for case in cases if case["pass"])
+    print("negative_total=" + str(len(cases)) + " passed=" + str(passed))
+    return 0 if passed == len(cases) else 1
+
+
 async def main_async(sizes: list[int], api_batch: int | None = None, label: str = "",
                      api_only: bool = False) -> int:
     dsn = config.database_url()
@@ -508,7 +518,14 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="tag used in the tune log file name, e.g. --label batch25",
     )
+    parser.add_argument(
+        "--negative-only",
+        action="store_true",
+        help="run only the six negative/boundary cases against the existing schema",
+    )
     args = parser.parse_args(argv)
+    if args.negative_only:
+        return asyncio.run(run_negative_only())
     sizes = parse_sizes(args.sizes)
     api_batch = args.api_batch
     if api_batch is None:
