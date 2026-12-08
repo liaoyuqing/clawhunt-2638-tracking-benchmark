@@ -99,8 +99,8 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 没有现成 PG16 时，用一条命令起库；已有同名容器则复用并核对限额：
 
 ```bash
-export BENCH_DB_PORT='<port>'           # 仅在容器不存在时需要
-export BENCH_PG_PASSWORD='<password>'   # 仅在容器不存在时需要，运行时不落日志
+export BENCH_DB_PORT='<port>'           # 新容器指定映射端口；复用容器时填 docker port 查到的端口
+export BENCH_PG_PASSWORD='<password>'   # 新建容器的 postgres 口令；复用容器时用于在运行期拼 DATABASE_URL
 python -m bench.provision
 ```
 
