@@ -204,6 +204,7 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 - `docs/checks/bench-10000.log`、`bench-100000.log`、`bench-500000.log`：真实运行日志，
   每条指标一行 `metric 名称=值`。
 - `docs/checks/bench-run.log`：本次全量复跑的完整控制台输出（三个数据量 + 负向用例）。
+- `docs/checks/run-all.log`：`python -m bench.all` 六步的 EXIT、耗时与关键输出，末行 `run-all: PASS`。
 - `docs/checks/container-spec.log`：容器 CPU / 内存限额与数据库版本、关键参数的只读取证输出。
 - `docs/checks/env.log`：环境探测原始输出，含数据库版本、关键参数与本次实测的往返 P50/P95。
 - `docs/checks/bench-negative.log`：负向用例的期望值与实测值。
