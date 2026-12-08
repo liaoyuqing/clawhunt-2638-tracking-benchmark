@@ -94,6 +94,7 @@ def collect_env(dsn: str, conn) -> dict:
         "db_cpu_label": spec["cpu_label"] or "未声明（BENCH_DB_CPU_LABEL 为空）",
         "db_os": spec["os"] or "未声明（BENCH_DB_OS 为空）",
         "network_path": spec["network_path"] or "未声明（BENCH_NETWORK_PATH 为空）",
+        "db_scope": spec["scope"] or "整机独占（BENCH_DB_SCOPE 未声明时的保守说法）",
         "db_rtt_p50_ms": rtt["p50"],
         "db_rtt_p95_ms": rtt["p95"],
         "db_rtt_samples": 100,
@@ -401,7 +402,7 @@ async def main_async(sizes: list[int], api_batch: int | None = None, label: str 
     for key in (
         "cpu_label", "physical_cores", "logical_cores", "ram_gb", "os", "python",
         "pg_version", "shared_buffers", "max_connections", "db_location", "db_name",
-        "db_cpu_cores", "db_mem_mb", "db_cpu_label", "db_os", "network_path",
+        "db_cpu_cores", "db_mem_mb", "db_cpu_label", "db_os", "db_scope", "network_path",
     ):
         env_log.log("env " + key + "=" + str(env[key]))
     env_log.metric("db_rtt_p50_ms", env["db_rtt_p50_ms"], 1)

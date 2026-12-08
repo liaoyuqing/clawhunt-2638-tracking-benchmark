@@ -1,23 +1,23 @@
-[2026-12-07T10:50:59Z] ===== size=100000 =====
-[2026-12-07T10:51:00Z] phase=generate rows=100000 seconds=1.08
-[2026-12-07T10:51:01Z] phase=schema tables=events,daily_rollup partitions=8
-[2026-12-07T10:51:03Z] phase=api_ingest endpoint=/v1/events/batch concurrency=50 batch=25 requests=4000 service=child_process
-[2026-12-07T10:51:03Z] metric api_batch_size=25
-[2026-12-07T10:51:14Z] metric api_requests=4000
-[2026-12-07T10:51:14Z] metric api_accept_rps=1079.1
-[2026-12-07T10:51:14Z] metric api_accept_events_per_s=26978
-[2026-12-07T10:51:14Z] metric api_p50_ms=32.1
-[2026-12-07T10:51:14Z] metric api_p95_ms=119.1
-[2026-12-07T10:51:14Z] metric api_p99_ms=149.9
-[2026-12-07T10:51:14Z] metric api_errors=0
-[2026-12-07T10:51:14Z] metric api_drain_s=7.21
-[2026-12-07T10:51:14Z] metric api_e2e_events_per_s=9157
-[2026-12-07T10:51:14Z] metric api_flushes=21
-[2026-12-07T10:51:14Z] metric api_flush_avg_ms=543.0
-[2026-12-07T10:51:14Z] metric api_flush_rows_avg=4762
-[2026-12-07T10:51:14Z] metric api_pipeline_errors=0
-[2026-12-07T10:51:15Z] metric rows_stored=100000
-[2026-12-07T10:51:15Z] check api_rows_match=pass (100000 stored vs 100000 sent)
-[2026-12-07T10:51:15Z] check api_p95_target=pass (119.1 ms vs 200 ms)
-[2026-12-07T10:51:15Z] phase=api_only rows=100000 batch=25 server=child_process
-[2026-12-07T10:51:15Z] ===== size=100000 done in 15.32 s =====
+[2026-12-08T04:12:16Z] ===== size=100000 =====
+[2026-12-08T04:12:17Z] phase=generate rows=100000 seconds=1.15
+[2026-12-08T04:12:17Z] phase=schema tables=events,daily_rollup partitions=8
+[2026-12-08T04:12:18Z] phase=api_ingest endpoint=/v1/events/batch concurrency=50 batch=25 requests=4000 service=child_process
+[2026-12-08T04:12:18Z] metric api_batch_size=25
+[2026-12-08T04:12:25Z] metric api_requests=4000
+[2026-12-08T04:12:25Z] metric api_accept_rps=789.9
+[2026-12-08T04:12:25Z] metric api_accept_events_per_s=19748
+[2026-12-08T04:12:25Z] metric api_p50_ms=51.9
+[2026-12-08T04:12:25Z] metric api_p95_ms=126.5
+[2026-12-08T04:12:25Z] metric api_p99_ms=131.1
+[2026-12-08T04:12:25Z] metric api_errors=0
+[2026-12-08T04:12:25Z] metric api_drain_s=0.00
+[2026-12-08T04:12:25Z] metric api_e2e_events_per_s=19748
+[2026-12-08T04:12:25Z] metric api_flushes=27
+[2026-12-08T04:12:25Z] metric api_flush_avg_ms=187.8
+[2026-12-08T04:12:25Z] metric api_flush_rows_avg=3704
+[2026-12-08T04:12:25Z] metric api_pipeline_errors=0
+[2026-12-08T04:12:25Z] metric rows_stored=100000
+[2026-12-08T04:12:25Z] check api_rows_match=pass (100000 stored vs 100000 sent)
+[2026-12-08T04:12:25Z] check api_p95_target=pass (126.5 ms vs 200 ms)
+[2026-12-08T04:12:25Z] phase=api_only rows=100000 batch=25 server=child_process
+[2026-12-08T04:12:25Z] ===== size=100000 done in 8.89 s =====

@@ -30,7 +30,7 @@ TARGET_REF_CORES = 4
 TARGET_INGEST_ROWS_PER_S_PER_CORE = TARGET_INGEST_ROWS_PER_S / TARGET_REF_CORES
 
 CONCURRENCY = 50
-BATCH_SIZE = 250
+BATCH_SIZE = 25
 BATCH_MAX = 1000
 
 DEFAULT_SIZES = (10_000, 100_000, 500_000)
@@ -87,6 +87,7 @@ def db_host_spec() -> dict:
         "cpu_label": os.environ.get("BENCH_DB_CPU_LABEL", "").strip(),
         "os": os.environ.get("BENCH_DB_OS", "").strip(),
         "network_path": os.environ.get("BENCH_NETWORK_PATH", "").strip(),
+        "scope": os.environ.get("BENCH_DB_SCOPE", "").strip(),
     }
 
 

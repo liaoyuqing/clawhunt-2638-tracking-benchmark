@@ -1,0 +1,31 @@
+# 数据库实例规格取证（容器 cgroup 限额）
+
+generated_at: 2026-12-08T04:07:42Z
+host: 13th Gen Intel(R) Core(TM) i9-13900HX / 32 logical processors / 31.7 GiB RAM
+
+## docker inspect（限额来自 HostConfig，而非容器内 nproc）
+docker inspect pg16bench --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}'
+ -> 4000000000 8589934592
+
+## 容器内 cgroup v2 实际限额
+cat /sys/fs/cgroup/cpu.max  -> 400000 100000
+cat /sys/fs/cgroup/memory.max -> 8589934592
+
+## 容器视角与有效限额的差异（正常现象）
+容器内 nproc = 32、/proc/meminfo MemTotal = 16231624 kB：/proc 与 nproc 读的是宿主内核视图，
+不受 cgroup 限额影响；本基准实际可用的 CPU/内存上限以上面 cpu.max(400000 100000 = 4 vCPU) 与 memory.max(8 GiB) 为准。
+
+## 8 个 busy loop 下的 docker stats（证明 CPU 上限确为 4 核）
+docker stats pg16bench --no-stream  ->  pg16bench CPU=398.70% MEM=90.6MiB / 8GiB MEMPCT=1.11% PIDS=15
+
+## PostgreSQL 版本与关键 pg_settings 实际取值
+version(): PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+  checkpoint_timeout = 900s
+  effective_cache_size = 6553608kB
+  listen_addresses = *
+  maintenance_work_mem = 524288kB
+  max_connections = 200
+  max_wal_size = 8192MB
+  shared_buffers = 2621448kB
+  work_mem = 16384kB
+databases: loadbench, postgres, template0, template1

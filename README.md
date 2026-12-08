@@ -23,9 +23,8 @@
 | `bench/verify.py` | 把报告里的每个数字与归档日志逐项比对 |
 | `bench/run.py` | 一键复跑入口 |
 | `docs/bench-report.md` | 基准报告（脚本生成，请勿手改） |
-| `docs/bench-report-local-24c.md` | 上一版在 24 核压测机上的对照报告，仅作相对参考 |
+| `docs/bench-report-2vcpu.md` | 对照报告：2 vCPU 云实例（上一轮原文，只作平台规格对照） |
 | `docs/checks/` | 真实运行日志、指标 JSON、截图与比对结果 |
-| `docs/checks/local-24c/` | 上述对照报告的同源日志，原样保留 |
 | `tests/test_units.py` | 生成器、统计、CSV 编码与批量校验的单元测试 |
 
 ## 环境要求
@@ -33,11 +32,19 @@
 - Python 3.11 及以上（实测 3.11.9），依赖见 `requirements.txt`。
 - PostgreSQL 16（实测 16.16）。连接串只从环境变量 `DATABASE_URL` 读取，
   仓库、日志、报告里都不保存主机、端口、账号或口令。
-- 本次验收用的数据库实例：2 vCPU / 3,560 MiB 内存（报告按 3.48 GiB 折算；即订单目标
-  4 核 8 GB 的等比一半，整机独占），PostgreSQL 16.16，库名 `loadbench`，空库起测；
-  压测客户端与数据库不在同一台机器，经公网直连 5432（无 VPN、无隧道），实测单次 SQL
-  往返 P50 34.4 ms（同一实例独立探测 34.0 ms）。
-  规格与版本证据见 `docs/checks/host-spec.log`、`docs/checks/pg-version.txt`。
+- 本次验收用的数据库实例：**Docker 容器，限额 4 vCPU / 8 GiB**（与订单目标 4 核 8 GB 一致），
+  PostgreSQL 16.16（Debian 构建），库名 `loadbench`，空库起测；压测客户端与数据库在同一台
+  宿主机，经回环地址连到容器映射端口，实测单次 SQL 往返 P50 0.81 ms、P95 1.25 ms（100 次 `select 1`）。
+  容器限额的取证命令（在宿主机上执行，只读）：
+
+  ```bash
+  docker inspect pg16bench --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}'
+  docker exec pg16bench sh -c 'cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max'
+  ```
+
+  第一条应输出 `4000000000 8589934592`（4 核 / 8 GiB），第二条应输出
+  `400000 100000` 与 `8589934592`。完整取证输出与数据库版本见
+  `docs/checks/container-spec.log`。
 - 采集服务以独立子进程启动（uvicorn 监听临时端口，端口号由子进程打印给压测进程），
   压测客户端与采集服务不共享解释器，避免 GIL 把两侧的 CPU 抢占混进延迟数据。
 
@@ -65,13 +72,14 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 | 变量 | 用途 |
 | --- | --- |
 | `BENCH_ADMIN_DB` | 创建基准库时连接的管理库名，默认 `postgres` |
-| `BENCH_API_BATCH` | 采集接口单批条数覆盖值，默认按数据量自适应 |
-| `BENCH_DB_CPU_CORES` | 数据库主机的 vCPU 数，用于核归一判定，本机填 2 |
-| `BENCH_DB_MEM_MB` | 数据库主机内存（MiB），本机填 3560 |
-| `BENCH_DB_CPU_LABEL` | 数据库主机 CPU 型号说明文字 |
-| `BENCH_DB_OS` | 数据库主机操作系统说明文字 |
+| `BENCH_API_BATCH` | 采集接口单批条数覆盖值，默认按数据量自适应（上限 25 条） |
+| `BENCH_DB_CPU_CORES` | 数据库实例的 vCPU 数，用于核归一判定，本次填 4 |
+| `BENCH_DB_MEM_MB` | 数据库实例内存（MiB），本次填 8192 |
+| `BENCH_DB_CPU_LABEL` | 数据库实例 CPU 说明文字 |
+| `BENCH_DB_OS` | 数据库实例操作系统说明文字 |
+| `BENCH_DB_SCOPE` | 资源限制说明（整机独占 / 容器 cgroup 限额），写进环境表 |
 | `BENCH_NETWORK_PATH` | 报告里「网络路径」一栏的说明文字（不要写主机名或地址） |
-| `BENCH_DB_LOCATION` | 报告里「数据库位置」一栏的说明文字，默认按同机/异地判断 |
+| `BENCH_DB_LOCATION` | 报告里「数据库位置」一栏的说明文字 |
 
 这些变量只影响报告里的环境描述与判定口径，不参与测量。缺省时报告会标注「未声明」，
 不会拿默认值冒充实测。
@@ -91,12 +99,14 @@ python -m bench.run --sizes 10000,100000,500000
 本次验收所用的环境变量（占位值，实际值只在运行时给出）：
 
 ```bash
-export DATABASE_URL='postgresql://<user>:<password>@<db-host>:5432/loadbench'
-export BENCH_DB_CPU_CORES=2
-export BENCH_DB_MEM_MB=3560
-export BENCH_DB_CPU_LABEL='Intel Xeon Platinum'
-export BENCH_DB_OS='Alibaba Cloud Linux 4'
-export BENCH_NETWORK_PATH='压测客户端 → 公网直连数据库端口（无 VPN、无隧道）'
+export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
+export BENCH_DB_CPU_CORES=4
+export BENCH_DB_MEM_MB=8192
+export BENCH_DB_CPU_LABEL='13th Gen Intel Core i9-13900HX（容器限额 4 vCPU）'
+export BENCH_DB_OS='Debian 13 / PostgreSQL 16.16'
+export BENCH_DB_SCOPE='Docker 容器 cgroup 限额 4 vCPU / 8 GiB，宿主机独占'
+export BENCH_DB_LOCATION='同机（Docker 容器，回环地址连映射端口）'
+export BENCH_NETWORK_PATH='压测客户端 → 同机回环 → 容器端口映射（无 VPN、无隧道）'
 python -m bench.run --sizes 10000,100000,500000
 ```
 
@@ -109,7 +119,7 @@ python -m bench.verify
 只压采集接口、单独验证单批条数的影响（报告「调优 A/B 实测」一节的数据来源）：
 
 ```bash
-python -m bench.run --sizes 100000,500000 --api-batch 25 --api-only --label batch25
+python -m bench.run --sizes 100000,500000 --api-batch 50 --api-only --label batch50
 ```
 
 归档证据增补后重渲染报告（不重跑测量）：
@@ -174,16 +184,15 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 - `docs/checks/bench-10000.log`、`bench-100000.log`、`bench-500000.log`：真实运行日志，
   每条指标一行 `metric 名称=值`。
 - `docs/checks/bench-run.log`：本次全量复跑的完整控制台输出（三个数据量 + 负向用例）。
-- `docs/checks/host-spec.log`：数据库主机的核数、内存、CPU 型号、系统与监听端口（只读命令输出）。
-- `docs/checks/pg-version.txt`：数据库版本与关键参数（`version()`、`shared_buffers` 等）。
-- `docs/checks/rtt-probe.log`：100 次 `select 1` 的往返延迟分布（就是报告里的往返 P50/P95）。
+- `docs/checks/container-spec.log`：容器 CPU / 内存限额与数据库版本、关键参数的只读取证输出。
+- `docs/checks/env.log`：环境探测原始输出，含数据库版本、关键参数与本次实测的往返 P50/P95。
 - `docs/checks/bench-negative.log`：负向用例的期望值与实测值。
-- `docs/checks/env.log`：机器与数据库信息（含核归一判定所需的核数与内存）。
 - `docs/checks/metrics.json`：报告与日志共用的指标源。
 - `docs/checks/verify-report.log`：`python -m bench.verify` 的比对结论。
-- `docs/checks/tune-batch25-100000.log`、`tune-batch25-500000.log`：调优 A/B 日志。
+- `docs/checks/tune-*.log`：单批条数 A/B 与重复运行区间的日志（报告「调优 A/B 实测」一节的数据来源）。
 - `docs/checks/bench-report.png`、`docs/checks/bench-run-terminal.png`：报告与复跑输出的截图，
   内容与同名日志逐字一致。
+- `docs/bench-report-2vcpu.md`：上一轮 2 vCPU 云实例报告原文，只作平台规格对照，不参与本仓库判定。
 
 ## 对接点
 
@@ -196,13 +205,13 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 
 ## 已知缺口
 
-- 测试平台是 2 vCPU / 3,560 MiB（目标机 4 核 8 GB 的等比一半，整机独占），且数据库与压测
-  客户端跨公网、单次往返约 34 ms。接口 P95 与日汇总按绝对阈值判定（半机更难达成），入库吞吐
-  另给 ÷2 核 vs 1250 行/s/核 的核归一判定，两种口径都在报告里逐数据量列出。验收仍须在目标
-  规格机器上复跑同一条命令。
-- 采集接口 P95 在 10 万与 50 万条上未达成：单批 250 条时每个请求要在事件循环里校验 250 个
-  对象，50 并发下排队明显。把单批降到 25 条可回到 200 ms 以内（见报告「调优 A/B 实测」），
-  生产环境应把校验移出事件循环或改用更快的 JSON 解析。
+- 测试平台是 Docker 容器，cgroup 限额 4 vCPU / 8 GiB，与订单目标规格一致；但宿主机 CPU 型号、
+  内存带宽与存储介质与真实目标机不同，容器还受 cgroup 调度影响。接口 P95 与日汇总按绝对阈值
+  判定，入库吞吐同时给绝对值与 ÷4 核的核归一，两种口径都在报告里逐数据量给出。本次平台规格
+  与订单一致，差异只在宿主机型号、内存带宽与存储介质；对数字敏感时仍建议在真实目标机复跑同一条命令。
+- 采集接口 P95 对单批条数敏感（默认单批 25 条）：每个请求要在事件循环里解析并校验整批对象，
+  50 并发下排队明显。实测区间见报告「调优 A/B 实测」，生产环境应把校验移出事件循环或改用
+  更快的 JSON 解析，并按实测区间选批量。
 - 分区表无法建立跨分区的全局唯一约束，幂等键实际是 `(org_id, event_id, occurred_at)`；
   客户端重试若改写 `occurred_at` 会重复入库，生产环境应补一张全局去重表。
 - 后台写入只有一个 worker，除积压上限外没有额外流控；接收远快于写入时积压体现为

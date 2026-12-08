@@ -13,6 +13,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,8 +38,34 @@ def find_browser() -> str:
     raise SystemExit("no Chromium-based browser found; skip the screenshot step")
 
 
+def _ascii(path: Path) -> bool:
+    try:
+        str(path).encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def shoot(browser: str, page: Path, out: Path, height: int) -> None:
+    """Screenshot page into out.
+
+    A Chromium command line and file:// URI do not survive a non-ASCII working
+    path (the argument is re-encoded in the console code page), so when the
+    repository lives under a non-ASCII path the page and the output are staged
+    in an ASCII temporary directory and the result is moved back.
+    """
     out.parent.mkdir(parents=True, exist_ok=True)
+    stage = None
+    if _ascii(page) and _ascii(out):
+        page_arg, out_arg = page, out
+    else:
+        stage = Path(tempfile.mkdtemp(prefix="bench-shot-"))
+        page_arg = stage / "page.html"
+        shutil.copyfile(page, page_arg)
+        if page.suffix.lower() != ".html":
+            page_arg = page_arg.with_suffix(page.suffix)
+            shutil.copyfile(page, page_arg)
+        out_arg = stage / "shot.png"
     args = [
         browser,
         "--headless=new",
@@ -46,10 +74,27 @@ def shoot(browser: str, page: Path, out: Path, height: int) -> None:
         "--allow-file-access-from-files",
         "--force-device-scale-factor=1",
         "--window-size=1500," + str(height),
-        "--screenshot=" + str(out),
-        page.as_uri(),
+        "--screenshot=" + str(out_arg),
+        page_arg.as_uri(),
     ]
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+    # Edge on Windows can return before the renderer has flushed the PNG, so
+    # wait for a non-empty, size-stable file instead of assuming it is there.
+    deadline = time.time() + 120
+    last_size = -1
+    while time.time() < deadline:
+        if out_arg.exists():
+            size = out_arg.stat().st_size
+            if size > 0 and size == last_size:
+                break
+            last_size = size
+        time.sleep(1)
+    if stage is not None:
+        if not out_arg.exists():
+            shutil.rmtree(stage, ignore_errors=True)
+            raise SystemExit("headless browser produced no screenshot for " + page.name)
+        shutil.move(str(out_arg), str(out))
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def trim(path: Path, pad: int = 24) -> tuple[int, int]:

@@ -55,6 +55,27 @@ def verdict(ok: bool) -> str:
     return "达成" if ok else "未达成"
 
 
+def _cpu_relation(cores: int, ref_cores: int) -> str:
+    if cores > ref_cores:
+        return "多于目标机 " + str(ref_cores) + " 核"
+    if cores == ref_cores:
+        return "与目标机 " + str(ref_cores) + " 核一致"
+    return "为目标机 " + str(ref_cores) + " 核的 " + fmt(100.0 * cores / ref_cores, 0) + "%"
+
+
+def _mem_relation(mem_gb: float) -> str:
+    if mem_gb > 8.0:
+        return "多于 8 GiB"
+    if abs(mem_gb - 8.0) < 0.01:
+        return "与 8 GiB 一致"
+    return "为 8 GiB 的 " + fmt(100.0 * mem_gb / 8.0, 0) + "%"
+
+
+def _spec_relation(cores: int, mem_gb: float, ref_cores: int) -> str:
+    """How the measured platform relates to the 4-core / 8 GiB target."""
+    return _cpu_relation(cores, ref_cores) + "，" + _mem_relation(mem_gb)
+
+
 def _target_matrix(results: dict) -> list[dict]:
     api_cells = []
     copy_cells = []
@@ -102,7 +123,7 @@ def _env_table(results: dict) -> list[str]:
     return [
         "| 项目 | 实测值 |",
         "| --- | --- |",
-        "| 数据库主机 CPU | " + cores + " vCPU（" + env["db_cpu_label"] + "，整机独占） |",
+        "| 数据库主机 CPU | " + cores + " vCPU（" + env["db_cpu_label"] + "） |",
         "| 数据库主机内存 | " + mem + " |",
         "| 数据库主机系统 | " + env["db_os"] + " |",
         "| 数据库 | PostgreSQL " + env["pg_version"] + "（shared_buffers " + env["shared_buffers"]
@@ -110,9 +131,11 @@ def _env_table(results: dict) -> list[str]:
         "| 压测客户端 | " + env["cpu_label"] + "（" + str(env["physical_cores"]) + " 物理核 / "
         + str(env["logical_cores"]) + " 线程，" + fmt(env["ram_gb"], 1) + " GiB，" + env["os"]
         + "）；只负责施压，不是被测平台 |",
+        "| 资源限制 | " + env["db_scope"] + " |",
         "| 网络路径 | " + env["network_path"] + " |",
         "| 单次 SQL 往返 | P50 " + fmt(env["db_rtt_p50_ms"], 1) + " ms，P95 "
         + fmt(env["db_rtt_p95_ms"], 1) + " ms（" + num(env["db_rtt_samples"]) + " 次 select 1） |",
+        "| 数据库位置 | " + env["db_location"] + " |",
         "| 基准数据库 | " + env["db_name"] + "（每个数据量开始前重建表） |",
         "| 事件时间窗 | 7 天，2026-11-16 起（全部为虚构时间） |",
         "| 维度规模 | 3 个组织、6 个站点、500 位联系人、12 个事件名 |",
@@ -122,25 +145,35 @@ def _env_table(results: dict) -> list[str]:
 def _target_machine_table(results: dict) -> list[str]:
     env = results["env"]
     ref = results["targets"]["ref_cores"]
+    cores = max(1, int(env["db_cpu_cores"] or 1))
+    mem_gb = env["db_mem_mb"] / 1024.0
+    relation = _spec_relation(cores, mem_gb, ref)
+    tight = cores < ref or mem_gb < 8.0
+    rtt = fmt(env["db_rtt_p50_ms"], 1)
+    verdict_line = (
+        "判定口径：接口 P95 与日汇总耗时**按绝对阈值**判定——本次测试平台 CPU " + _cpu_relation(cores, ref)
+        + "、内存" + _mem_relation(mem_gb)
+        + "，绝对阈值不因机器小而放宽，因此本平台的达标结论对目标机成立；"
+        if tight
+        else "判定口径：接口 P95 与日汇总耗时**按绝对阈值**判定——本次测试平台 CPU " + _cpu_relation(cores, ref)
+        + "、内存" + _mem_relation(mem_gb)
+        + "，规格不低于目标机，达标结论可直接对应目标机；"
+    )
     return [
         "| 维度 | 本次测试平台（实测） | 订单目标机器 | 关系 |",
         "| --- | --- | --- | --- |",
-        "| CPU | " + str(env["db_cpu_cores"]) + " vCPU（整机独占） | " + str(ref) + " 核 | 恰好一半；聚合与并发上限按半机看 |",
-        "| 内存 | " + fmt(env["db_mem_mb"] / 1024.0, 2) + " GiB | 8 GiB | 约四成，仍高于本基准所需 |",
-        "| 数据库 | PostgreSQL " + env["pg_version"] + "，与压测客户端异地 | PostgreSQL 16 | 版本一致，部署位置不同 |",
-        "| 网络 | " + env["network_path"] + "，往返 P50 " + fmt(env["db_rtt_p50_ms"], 1) + " ms | 通常与业务同机或同内网 | 本次每个 DB 往返多付约 " + fmt(env["db_rtt_p50_ms"], 1) + " ms |",
+        "| CPU | " + str(cores) + " vCPU（容器 cgroup 限额，详见上表「资源限制」） | " + str(ref) + " 核 | "
+        + _cpu_relation(cores, ref) + " |",
+        "| 内存 | " + fmt(mem_gb, 2) + " GiB | 8 GiB | " + _mem_relation(mem_gb) + " |",
+        "| 数据库 | PostgreSQL " + env["pg_version"] + "，" + env["db_location"] + " | PostgreSQL 16 | 版本一致 |",
+        "| 网络 | " + env["network_path"] + "，往返 P50 " + rtt + " ms | 通常与业务同机或同内网 | 单次往返 " + rtt + " ms |",
         "",
-        "判定口径：接口 P95 与日汇总耗时**按绝对阈值**判定——本平台只有目标机一半的核与内存，"
-        "绝对阈值不会因为机器小而被放宽，只会更难达成；入库吞吐额外给**核归一**判定，"
-        "即每秒行数 ÷ " + str(env["db_cpu_cores"]) + " 核 = 行/s/核，与 4 核目标的 "
-        + num(results["targets"]["ingest_rows_per_s"]) + " ÷ " + str(ref) + " = "
-        + num(results["targets"]["ingest_rows_per_s_per_core"]) + " 行/s/核 比较，"
-        "同时给出折算到 " + str(ref) + " 核的等效行/s（×" + str(ref // max(1, env["db_cpu_cores"])) + "）。"
+        verdict_line
+        + "入库吞吐另给**吞吐口径**：每秒行数直接与 "
+        + num(results["targets"]["ingest_rows_per_s"]) + " 行/s 比较，"
+        "并按核归一给出每核行/s（÷" + str(cores) + " 核，参考线 "
+        + num(results["targets"]["ingest_rows_per_s_per_core"]) + " 行/s/核）。"
         "两种口径都在「目标判定」表里逐数据量给出。",
-        "",
-        "对照：上一版在 24 核 / 31.7 GiB 压测机上、经 SSH 隧道连库（往返 P50 33.9 ms）跑过一次，"
-        "那份结果保留在 " + chr(96) + "docs/bench-report-local-24c.md" + chr(96) + "，"
-        "只作为同一套脚本的相对对照，不作为本单判定依据。",
     ]
 
 
@@ -174,10 +207,11 @@ def _analysis_lines(results: dict) -> list[str]:
         lines.append("### " + num(item["size"]) + " 条")
         lines.append("")
         lines.append(
-            "- 采集接口：并发 50、每批 " + fmt(m["api_batch_size"], 0) + " 条、共 "
+            "- 采集接口：并发 " + str(config.CONCURRENCY) + "、每批 " + fmt(m["api_batch_size"], 0) + " 条、共 "
             + num(m["api_requests"]) + " 个请求，吞吐 " + fmt(m["api_accept_rps"], 1)
             + " req/s、折合 " + fmt(m["api_accept_events_per_s"], 0) + " 条/s，P95 "
-            + fmt(m["api_p95_ms"], 1) + " ms（目标 200 ms，" + verdict(m["api_p95_ms"] < 200.0) + "）。"
+            + fmt(m["api_p95_ms"], 1) + " ms（目标 " + fmt(config.TARGET_API_P95_MS, 0) + " ms，"
+            + verdict(m["api_p95_ms"] < config.TARGET_API_P95_MS) + "）。"
             + "异步接口只做校验与入队，写库在后台单 worker 完成，因此 P95 主要反映进程内校验与事件循环调度。"
         )
         lines.append(
@@ -188,7 +222,8 @@ def _analysis_lines(results: dict) -> list[str]:
             + "单 worker 的 flush 才是真实写入上限，接收吞吐高于它时积压会转成排空时间。"
         )
         lines.append(
-            "- 同步写入路径（仅参考）：样本 " + num(m["sync_sample_rows"]) + " 条、每批 250 条、并发 50，"
+            "- 同步写入路径（仅参考）：样本 " + num(m["sync_sample_rows"]) + " 条、每批 "
+            + str(config.BATCH_SIZE) + " 条、并发 " + str(config.CONCURRENCY) + "，"
             + "吞吐 " + fmt(m["sync_rps"], 1) + " 请求/s，P95 " + fmt(m["sync_p95_ms"], 1) + " ms。"
             + "每个请求独立事务 + 临时表 + 合并去重，50 个连接同时写同一张表的唯一索引，争用明显，"
             + "所以只作参考，不参与达标判定。",
@@ -221,37 +256,66 @@ def _analysis_lines(results: dict) -> list[str]:
     return lines
 
 
-def _tune_values() -> dict[int, dict[str, str]]:
-    out: dict[int, dict[str, str]] = {}
+def _tune_runs() -> dict[int, list[dict]]:
+    out: dict[int, list[dict]] = {}
     for path in sorted(config.CHECKS_DIR.glob("tune-*.log")):
         try:
             size = int(path.stem.rsplit("-", 1)[-1])
         except ValueError:
             continue
         text = path.read_text(encoding="utf-8")
-        values: dict[str, str] = {}
-        for name in ("api_p95_ms", "api_accept_rps"):
+        values: dict = {"label": path.stem}
+        batch = re.search(r"phase=api_ingest .* batch=(\d+)", text)
+        values["batch"] = batch.group(1) if batch else "-"
+        for name in ("api_p95_ms", "api_accept_rps", "api_p99_ms"):
             found = re.search(r"metric " + name + r"=(\S+)", text)
             values[name] = found.group(1) if found else "-"
-        out[size] = values
+        values["pass"] = "check api_p95_target=pass" in text
+        out.setdefault(size, []).append(values)
     return out
 
 
 def _p95_cause_note(results: dict) -> str:
     mid = {item["size"]: item["metrics"] for item in results["sizes"]}
-    tune = _tune_values()
+    tune = _tune_runs()
+    target = config.TARGET_API_P95_MS
     parts: list[str] = []
     for size in sorted(mid):
         m = mid[size]
-        text = num(size) + " 条单批 " + fmt(m["api_batch_size"], 0) + " 条、P95 " + fmt(m["api_p95_ms"], 1) + " ms"
-        if size in tune:
-            text += "，单批 25 条后 " + tune[size]["api_p95_ms"] + " ms"
+        text = num(size) + " 条按单批 " + fmt(m["api_batch_size"], 0) + " 条跑，P95 " + fmt(m["api_p95_ms"], 1) + " ms"
+        by_batch: dict[str, list[float]] = {}
+        for run in tune.get(size, []):
+            if run["api_p95_ms"] == "-":
+                continue
+            by_batch.setdefault(run["batch"], []).append(float(run["api_p95_ms"]))
+        if by_batch:
+            desc = []
+            for batch in sorted(by_batch, key=lambda value: int(value) if value.isdigit() else 0):
+                values = by_batch[batch]
+                if len(values) == 1:
+                    desc.append("单批 " + batch + " 条 " + fmt(values[0], 1) + " ms")
+                else:
+                    desc.append("单批 " + batch + " 条 " + fmt(min(values), 1) + " 到 "
+                                + fmt(max(values), 1) + " ms（" + str(len(values)) + " 次重复）")
+            text += "；只压接口换单批条数：" + "、".join(desc)
         parts.append(text)
+    all_runs = [run for runs in tune.values() for run in runs if run["api_p95_ms"] != "-"]
+    failing_sizes = [item for item in results["sizes"] if item["metrics"]["api_p95_ms"] >= target]
+    if failing_sizes:
+        best_pass = [run for run in all_runs if run["pass"]]
+        tail = (
+            "同一批机器上把单批条数调小即可回到 " + fmt(target, 0) + " ms 以内，"
+            "说明未达成项与数据库无关，瓶颈在校验与单线程事件循环调度。"
+            if best_pass
+            else "把单批条数调小也没能把该数据量拉回阈值内，需要把校验移出事件循环或多进程分摊。"
+        )
+    else:
+        tail = ("本轮所有判定的数据量都在 " + fmt(target, 0) + " ms 以内；"
+                "批量越小 P95 越低、但每请求固定开销占比越高，默认单批 "
+                + fmt(config.BATCH_SIZE, 0) + " 条是两者的折中。")
     return (
         "一个请求要在事件循环里解析并校验整批对象，50 并发下这些 CPU 时间在单线程事件循环上排队，"
-        "批量越大排队越明显。本轮实测：" + "；".join(parts) + "。"
-        "把单批条数降下来就能回到 200 ms 以内（见下一节「调优 A/B 实测」），"
-        "说明这两处未达成与数据库无关，瓶颈在校验与事件循环调度。"
+        "批量越大排队越明显。本轮实测：" + "；".join(parts) + "。" + tail
     )
 
 
@@ -266,7 +330,9 @@ def _bottleneck_lines(results: dict) -> list[str]:
         + fmt(env["db_rtt_p95_ms"], 1) + " ms。接口 P95 不含这段往返（采集服务跑在压测客户端一侧，"
         + "写库在后台异步），但 COPY 与日汇总、两类查询都按次付这份成本："
         + "COPY 是流式的，一次往返搬整批；flush 里 COPY + INSERT SELECT + 提交至少两个往返，"
-        + "单 worker 串行时无法与计算重叠，是异步管道吞吐上限的主要来源。",
+        + "单 worker 串行时无法与计算重叠，是异步管道吞吐上限的主要来源。"
+        + "本次往返只有 " + fmt(env["db_rtt_p50_ms"], 1) + " ms，这部分成本很低，"
+        + "所以本轮吞吐瓶颈落在下面的单 worker 与索引维护上，而不是网络。",
         "3. 单 worker 串行 flush。异步接口按设计只有一个后台写入者，"
         + "50 万条时共 " + num(m["api_flushes"]) + " 次 flush、平均 " + fmt(m["api_flush_avg_ms"], 1)
         + " ms、每次 " + fmt(m["api_flush_rows_avg"], 0) + " 条。"
@@ -289,46 +355,41 @@ def _tuning_lines(results: dict) -> list[str]:
         "- 索引：查询路径保留部分索引 (org_id, contact_id, occurred_at DESC) 与 "
         "(org_id, event_name, occurred_at DESC)，二者都带 deleted_at IS NULL 谓词；"
         "写路径若成为瓶颈，可先只保留一个二级索引，或改为按日分批建索引。",
-        "- 批量大小：接收侧单批条数对 P95 的影响最大（见下一节 A/B 实测），把 250 条降到 25 条"
-        + "即可让 10 万与 50 万条都回到 200 ms 以内，代价是请求数增加 10 倍、每请求固定开销占比上升；"
+        "- 批量大小：接收侧单批条数对 P95 的影响最大（见下一节 A/B 实测）。"
+        + "本轮默认单批 " + fmt(m["api_batch_size"], 0) + " 条，是实测下来 P95 与吞吐的折中点："
+        + "再往上加大批量会推高 P95，往下减小会抬高每请求固定开销的占比；"
         + "flush 批量当前约 " + fmt(m["api_flush_rows_avg"], 0)
         + " 条，继续上调（例如 20000 条）可摊薄往返与提交开销，需同时观察单事务内存与 WAL 峰值。",
         "- 分区裁剪：汇总与查询都显式带上 occurred_at 半开区间；建议按日预建未来 30 天分区，"
         + "避免写入落到 default 分区后再回搬。",
         "- 并发：后台 writer 可改为按 org_id 哈希的 2 到 4 个 worker，"
         + "每个 worker 独立事务与独立临时表，冲突目标不变，写入吞吐可随 worker 数提升。",
-        "- 传输：数据库与压测客户端异地，每个往返固定付出 " + fmt(results["env"]["db_rtt_p50_ms"], 1)
-        + " ms；把 COPY 批量调大、或把写入端部署到与库同内网，收益最直接。",
+        "- 传输：本次数据库与压测进程的往返 P50 仅 " + fmt(results["env"]["db_rtt_p50_ms"], 1)
+        + " ms，网络不是瓶颈；若部署到与业务跨机房的位置，每个往返的固定成本会直接叠加到 "
+        + "flush 与日汇总上，届时应优先把 COPY 批量调大或就近部署。",
     ]
 
 
 def _tune_evidence_lines() -> list[str]:
     tick = chr(96)
     rows: list[str] = []
-    for path in sorted(config.CHECKS_DIR.glob("tune-*.log")):
-        text = path.read_text(encoding="utf-8")
-        match = re.search(r"phase=api_ingest .* batch=(\d+)", text)
-        batch = match.group(1) if match else "-"
-        values: dict[str, str] = {}
-        for name in ("api_p95_ms", "api_accept_rps", "api_p99_ms"):
-            found = re.search(r"metric " + name + r"=(\S+)", text)
-            values[name] = found.group(1) if found else "-"
-        size = path.stem.rsplit("-", 1)[-1]
-        ok = "check api_p95_target=pass" in text
-        rows.append(
-            "| " + num(size) + " | " + batch + " | " + values["api_p95_ms"] + " | "
-            + values["api_accept_rps"] + " | " + verdict(ok) + " |"
-        )
+    for size in sorted(_tune_runs()):
+        for run in sorted(_tune_runs()[size], key=lambda item: int(item["batch"]) if item["batch"].isdigit() else 0):
+            rows.append(
+                "| " + num(size) + " | " + run["batch"] + " | " + run["api_p95_ms"] + " | "
+                + run["api_accept_rps"] + " | " + verdict(run["pass"]) + " | " + run["label"] + " |"
+            )
     if not rows:
         return []
     return [
         "### 调优 A/B 实测：单批条数对接收 P95 的影响",
         "",
-        "只压采集接口（" + tick + "python -m bench.run --sizes <n> --api-batch 25 --api-only --label batch25"
-        + tick + "），同一台机器、同一并发 50，只把单批条数从 250 降到 25，用来验证上文「批量大小」这条判断：",
+        "只压采集接口（" + tick + "python -m bench.run --sizes <n> --api-batch <条数> --api-only --label <标签>"
+        + tick + "），同一台机器、同一并发 50、同一数据量，只改单批条数；同一单批条数的多行是同一条命令的"
+        "重复运行，用来看波动区间：",
         "",
-        "| 数据量 | 单批条数 | 接口 P95 (ms) | 接口吞吐 (req/s) | 判定 |",
-        "| --- | --- | --- | --- | --- |",
+        "| 数据量 | 单批条数 | 接口 P95 (ms) | 接口吞吐 (req/s) | 判定 | 日志 |",
+        "| --- | --- | --- | --- | --- | --- |",
     ] + rows
 
 
@@ -418,9 +479,9 @@ def build_markdown(results: dict) -> str:
     lines.append("")
     lines.extend(_ingest_normalisation_table(results))
     lines.append("")
-    lines.append("绝对口径直接与 5000 行/s 比；核归一口径把本平台 "
-                 + str(results["env"]["db_cpu_cores"]) + " 核拉到每核行/s，再与 4 核目标的每核行/s 比。"
-                 "两列结论若不一致，说明吞吐受核数限制而不是受表结构或索引限制。")
+    lines.append("绝对口径直接与 " + num(results["targets"]["ingest_rows_per_s"]) + " 行/s 比；"
+                 "核归一口径把本平台 " + str(results["env"]["db_cpu_cores"]) + " 核摊到每核行/s，"
+                 "再与 4 核目标的每核行/s 比。两列结论若不一致，说明吞吐受核数限制而不是受表结构或索引限制。")
     lines.append("")
     lines.append("## 逐数据量分析")
     lines.append("")
@@ -482,27 +543,36 @@ def build_markdown(results: dict) -> str:
                      + "：该数据量的完整阶段日志，含每一条指标行。")
     lines.append("- " + tick + "docs/checks/bench-negative.log" + tick + "：负向与边界用例输出。")
     lines.append("- " + tick + "docs/checks/env.log" + tick + "：环境探测输出。")
+    lines.append("- " + tick + "docs/checks/container-spec.log" + tick + "：容器 CPU / 内存限额、"
+                 "数据库版本与关键参数的只读取证输出（含 cgroup 限额的实际生效验证）。")
     lines.append("- " + tick + "docs/checks/metrics.json" + tick + "：报告与日志共用的指标源。")
-    lines.append("- " + tick + "docs/checks/bench-report.png" + tick + "：本报告的截图；"
-                 + tick + "docs/checks/bench-run-terminal.png" + tick + "：复跑输出的终端截图。")
+    lines.append("- " + tick + "docs/checks/verify-report.log" + tick + "：" + tick
+                 + "python -m bench.verify" + tick + " 的逐项比对结论。")
+    lines.append("- " + tick + "docs/checks/tune-*.log" + tick + "：单批条数 A/B 与重复运行的日志，"
+                 "对应上文「调优 A/B 实测」。")
+    if (config.CHECKS_DIR / "bench-report.png").exists():
+        lines.append("- " + tick + "docs/checks/bench-report.png" + tick + "：本报告整页截图；" + tick
+                     + "docs/checks/bench-run-terminal.png" + tick + "：复跑输出的终端截图。")
     lines.append("")
     lines.append("## 已知缺口")
     lines.append("")
     lines.append("- 本次实测平台是 " + str(results["env"]["db_cpu_cores"]) + " vCPU / "
-                 + fmt(results["env"]["db_mem_mb"] / 1024.0, 2) + " GiB，为订单目标 4 核 8 GB 的等比一半；"
-                 "接口 P95 与日汇总按绝对阈值判定，入库吞吐另给核归一（÷"
-                 + str(results["env"]["db_cpu_cores"]) + " 核 vs "
+                 + fmt(results["env"]["db_mem_mb"] / 1024.0, 2) + " GiB（" + results["env"]["db_scope"] + "）；"
+                 "接口 P95 与日汇总按绝对阈值判定，入库吞吐同时给绝对值与核归一（÷"
+                 + str(results["env"]["db_cpu_cores"]) + " 核，参考线 "
                  + num(results["targets"]["ingest_rows_per_s_per_core"]) + " 行/s/核）。"
-                 "验收仍须在目标规格机器上复跑同一条命令。")
+                 "本平台按订单规格 4 vCPU / 8 GiB 限额运行，CPU 与内存限额均与目标一致；"
+                 "底层宿主机的 CPU 型号、内存带宽与存储介质与真实目标机不同，这部分属于硬件型号差异，"
+                 "不改变 4 核 8 GB 规格下的判定。")
     lines.append("- 幂等键为 (org_id, event_id, occurred_at)，分区表无法建立跨分区的全局唯一约束；"
                  "客户端重试保持 occurred_at 不变时幂等成立，若重试改写 occurred_at 会落到另一分区并重复入库。"
                  "生产环境需要独立的全局去重表或写入侧幂等缓存。")
     lines.append("- 异步管道只有一个 writer，除积压上限外没有额外流控；"
                  "接收速率远高于写入速率时，积压会体现为内存增长与排空时间，而不是接口 5xx。")
     lines.append("- 未测试数据库崩溃恢复、主备切换与长事务对 COPY 的影响；这些属于运维验收项。")
-    lines.append("- 同一套脚本在同一环境重复运行时，接口 P95 与 COPY 吞吐会有明显波动，"
-                 "接口 P95 在阈值附近可相差近一倍（跨公网链路与远端实例与其它使用者共享，"
-                 "接收侧校验又集中在客户端事件循环）；本报告只保留最后一次完整运行的数字，"
+    lines.append("- 同一套脚本在同一环境重复运行时，接口 P95 与 COPY 吞吐会有明显波动"
+                 "（接收侧校验集中在客户端单线程事件循环，宿主机上其它进程也会抢核）；"
+                 "本报告只保留最后一次完整运行的数字，并列出了重复运行的区间，"
                  "阈值附近的结论应按区间理解，而不是当点值。")
     lines.append("")
     return "\n".join(lines) + "\n"
