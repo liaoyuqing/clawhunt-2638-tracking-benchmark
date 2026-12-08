@@ -15,8 +15,10 @@ never silently falls back to an unconstrained database.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -30,6 +32,7 @@ CONTAINER = spec.container_name()
 IMAGE = os.environ.get("BENCH_PG_IMAGE", "postgres:16")
 PGDATA = "/var/lib/postgresql/data"
 LOG_PATH = config.CHECKS_DIR / "container-spec.log"
+PROVISION_PATH = config.CHECKS_DIR / "provision.json"
 
 PG_ARGS = [
     "postgres",
@@ -111,10 +114,10 @@ def _cgroup_limits(name: str) -> tuple[str, str]:
     return "unknown", "unknown"
 
 
-def _pg_facts() -> tuple[list[str], str]:
+def _pg_facts() -> tuple[list[str], str, dict]:
     dsn = os.environ.get("DATABASE_URL", "").strip()
     if not dsn:
-        return [], "skipped: DATABASE_URL is not set"
+        return [], "skipped: DATABASE_URL is not set", {}
     try:
         import psycopg
 
@@ -135,6 +138,7 @@ def _pg_facts() -> tuple[list[str], str]:
                 rows = cur.fetchall()
                 cur.execute("select datname from pg_database where not datistemplate order by 1")
                 databases = [str(row[0]) for row in cur.fetchall()]
+        settings = {}
         lines = ["version(): " + version]
         for name, setting, unit in rows:
             if unit == "8kB":
@@ -143,11 +147,104 @@ def _pg_facts() -> tuple[list[str], str]:
                 rendered = str(setting) + " " + str(unit)
             else:
                 rendered = str(setting)
+            settings[str(name)] = rendered
             lines.append("  " + str(name) + " = " + rendered)
         lines.append("databases: " + ", ".join(databases))
-        return lines, ""
+        facts = {
+            "pg_version": (version.split()[1] if len(version.split()) > 1 else "unknown"),
+            "pg_version_full": version,
+            "shared_buffers": settings.get("shared_buffers", ""),
+            "max_connections": settings.get("max_connections", ""),
+            "listen_addresses": settings.get("listen_addresses", ""),
+            "databases": databases,
+        }
+        return lines, "", facts
     except Exception as exc:  # noqa: BLE001 - report the class only, never the DSN
-        return [], "skipped: database query failed (" + type(exc).__name__ + ")"
+        return [], "skipped: database query failed (" + type(exc).__name__ + ")", {}
+
+
+def _host_cpu_label() -> str:
+    if platform.system() == "Windows":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+                return str(value).strip()
+        except Exception:
+            pass
+    return platform.processor().strip() or platform.machine()
+
+
+def _container_os(name: str) -> str:
+    try:
+        proc = _docker(["exec", name, "sh", "-c", "cat /etc/os-release"], timeout=30)
+        if proc.returncode == 0:
+            for line in proc.stdout.splitlines():
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return ""
+
+
+def _limit_text(cpu_max: str, mem_max: str, info: dict) -> tuple[float, float]:
+    cores = info["nano_cpus"] / 1_000_000_000.0
+    gib = info["memory"] / (1024.0 ** 3)
+    try:
+        quota, period = cpu_max.split()
+        cores = float(quota) / float(period)
+    except (ValueError, TypeError, ZeroDivisionError):
+        pass
+    try:
+        gib = int(mem_max) / (1024.0 ** 3)
+    except (ValueError, TypeError):
+        pass
+    return cores, gib
+
+
+def _write_provision_json(info: dict, action: str, cpu_max: str, mem_max: str,
+                          pg_facts: dict) -> None:
+    cores, gib = _limit_text(cpu_max, mem_max, info)
+    os_label = _container_os(info["name"])
+    if not os_label:
+        source = str(pg_facts.get("pg_version_full") or "")
+        match = re.search(r"\(([^)]*)\)", source)
+        os_label = ("Linux 容器（" + match.group(1) + "）") if match else "Linux 容器"
+    payload = {
+        "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "container": info["name"],
+        "created_now": action == "created",
+        "action": action,
+        "running": bool(info["running"]),
+        "nano_cpus": info["nano_cpus"],
+        "memory_bytes": info["memory"],
+        "cpu_max": cpu_max,
+        "memory_max": mem_max,
+        "cgroup_cpu_cores": round(cores, 2),
+        "cgroup_memory_gib": round(gib, 2),
+        "pg_version": pg_facts.get("pg_version", "unknown"),
+        "pg_version_full": pg_facts.get("pg_version_full", ""),
+        "shared_buffers": pg_facts.get("shared_buffers", ""),
+        "max_connections": pg_facts.get("max_connections", ""),
+        "listen_addresses": pg_facts.get("listen_addresses", ""),
+        "published_port": _published_port(info["name"]) or None,
+        "db_cpu_label": _host_cpu_label(),
+        "db_os": os_label,
+        "db_scope": "Docker 容器，cgroup 限额 " + format(cores, ".1f") + " vCPU / "
+                    + format(gib, ".2f") + " GiB；宿主共享（非整机独占）",
+        "db_location": "同机 Docker 容器（压测客户端与数据库在同一台主机）",
+        "network_path": "压测客户端 → 同机回环 → 容器端口映射；无 VPN、无隧道",
+    }
+    PROVISION_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PROVISION_PATH.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def _write_evidence(info: dict, action: str, ready: bool, cpu_max: str, mem_max: str,
@@ -183,6 +280,9 @@ def _write_evidence(info: dict, action: str, ready: bool, cpu_max: str, mem_max:
         lines.extend(pg_lines)
     else:
         lines.append(pg_note)
+    lines.append("")
+    lines.append("结构化取证：docs/checks/provision.json（容器限额、cgroup 原文、PG 参数、"
+                 "映射端口、网络路径与位置；不含口令与连接串）")
     lines.append("")
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     LOG_PATH.write_text("\n".join(lines), encoding="utf-8", newline="\n")
@@ -264,14 +364,15 @@ def main() -> int:
         print("provision: result=fail reason=pg_isready_timeout")
         return 1
     cpu_max, mem_max = _cgroup_limits(CONTAINER)
-    pg_lines, pg_note = _pg_facts()
+    pg_lines, pg_note, pg_facts = _pg_facts()
     _write_evidence(info, action, True, cpu_max, mem_max, pg_lines, pg_note)
+    _write_provision_json(info, action, cpu_max, mem_max, pg_facts)
 
     print("provision: cgroup_cpu_max=" + cpu_max + " cgroup_memory_max=" + mem_max)
     print("provision: ready=yes database=loadbench published_port=<port>")
     print("provision: real_port_command=docker port " + CONTAINER + " 5432/tcp")
     print("provision: database_url_template=postgresql://postgres:<password>@<host>:<port>/loadbench")
-    print("provision: evidence=docs/checks/container-spec.log")
+    print("provision: evidence=docs/checks/container-spec.log docs/checks/provision.json")
     print("provision: next=export DATABASE_URL with the real values, then python -m bench.all")
     return 0
 

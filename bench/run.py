@@ -85,16 +85,14 @@ def collect_env(dsn: str, conn) -> dict:
     facts = db.server_facts(conn)
     rtt = queries.round_trip_ms(conn)
     spec = config.db_host_spec()
-    location = os.environ.get("BENCH_DB_LOCATION", "").strip()
-    if not location:
-        location = "未声明（BENCH_DB_LOCATION 为空，无法判断数据库是否与压测进程同机）"
+    no_evidence = "未取证（无 docs/checks/provision.json，且未设置 "
     return {
         "db_cpu_cores": spec["cpu_cores"],
         "db_mem_mb": spec["mem_mb"],
-        "db_cpu_label": spec["cpu_label"] or "未声明（BENCH_DB_CPU_LABEL 为空）",
-        "db_os": spec["os"] or "未声明（BENCH_DB_OS 为空）",
-        "network_path": spec["network_path"] or "未声明（BENCH_NETWORK_PATH 为空）",
-        "db_scope": spec["scope"] or "整机独占（BENCH_DB_SCOPE 未声明时的保守说法）",
+        "db_cpu_label": spec["cpu_label"] or no_evidence + "BENCH_DB_CPU_LABEL）",
+        "db_os": spec["os"] or no_evidence + "BENCH_DB_OS）",
+        "network_path": spec["network_path"] or no_evidence + "BENCH_NETWORK_PATH）",
+        "db_scope": spec["scope"] or no_evidence + "BENCH_DB_SCOPE；容器场景应先运行 provision）",
         "db_rtt_p50_ms": rtt["p50"],
         "db_rtt_p95_ms": rtt["p95"],
         "db_rtt_samples": 100,
@@ -107,7 +105,8 @@ def collect_env(dsn: str, conn) -> dict:
         "pg_version": facts["pg_version"],
         "shared_buffers": facts["shared_buffers"],
         "max_connections": facts["max_connections"],
-        "db_location": location,
+        "db_location": spec["location"] or no_evidence + "BENCH_DB_LOCATION）",
+        "db_fact_source": spec["source"],
         "db_rtt_ms": rtt["p50"],
         "db_name": config.database_name(dsn),
     }

@@ -1,6 +1,6 @@
 # 数据库实例规格取证（容器 cgroup 限额）
 
-generated_at: 2026-12-08T06:48:00Z
+generated_at: 2026-12-08T07:25:23Z
 host: Intel64 Family 6 Model 183 Stepping 1, GenuineIntel / 32 logical processors / 31.7 GiB RAM
 
 ## docker inspect（限额来自 HostConfig，而非容器内 nproc）
@@ -30,3 +30,5 @@ version(): PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, co
   shared_buffers = 2097152 kB
   work_mem = 16384 kB
 databases: loadbench, postgres
+
+结构化取证：docs/checks/provision.json（容器限额、cgroup 原文、PG 参数、映射端口、网络路径与位置；不含口令与连接串）

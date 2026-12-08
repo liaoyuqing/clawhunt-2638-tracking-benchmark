@@ -127,8 +127,8 @@ def _target_matrix(results: dict) -> list[dict]:
 
 def _env_table(results: dict) -> list[str]:
     env = results["env"]
-    cores = str(env["db_cpu_cores"]) if env["db_cpu_cores"] else "未声明"
-    mem = (fmt(env["db_mem_mb"] / 1024.0, 2) + " GiB（" + num(env["db_mem_mb"]) + " MiB）") if env["db_mem_mb"] else "未声明"
+    cores = str(env["db_cpu_cores"]) if env["db_cpu_cores"] else "未取证"
+    mem = (fmt(env["db_mem_mb"] / 1024.0, 2) + " GiB（" + num(env["db_mem_mb"]) + " MiB）") if env["db_mem_mb"] else "未取证"
     return [
         "| 项目 | 实测值 |",
         "| --- | --- |",
@@ -441,15 +441,27 @@ def build_markdown(results: dict) -> str:
     lines.append("## 一键复跑")
     lines.append("")
     lines.append(fence + "bash")
-    lines.append("python -m bench.run --sizes 10000,100000,500000")
+    lines.append("BENCH_PG_PASSWORD=<password> BENCH_DB_PORT=<port> python -m bench.all --provision")
     lines.append(fence)
     lines.append("")
-    lines.append("运行前只需把环境变量 DATABASE_URL 指向一个可建表的 PostgreSQL 16 数据库；"
-                 "基准会创建自己的表，每个数据量开始前 DROP 并重建，不读写其他库。")
+    lines.append("这一条命令先复用或启动 4 vCPU / 8 GiB 容器并把取证写入 "
+                 + tick + "docs/checks/provision.json" + tick + "，再依次执行规格守卫、三档测量、"
+                 "报告渲染、一致性校验、单元测试、六条负向用例与截图。已有 "
+                 + tick + "DATABASE_URL" + tick + " 时可只跑 " + tick + "python -m bench.all" + tick
+                 + "；基准会创建自己的表，每个数据量开始前 DROP 并重建，不读写其他库。")
     lines.append("")
     lines.append("## 环境与口径")
     lines.append("")
     lines.extend(_env_table(results))
+    lines.append("")
+    lines.append("环境表里的 CPU、资源限制、网络路径、数据库位置四项，在 "
+                 + tick + "bench.all --provision" + tick + " 后取自 "
+                 + tick + "docs/checks/provision.json" + tick + " 的现跑取证：容器 "
+                 + tick + "docker inspect" + tick + " 限额、容器内 " + tick + "cpu.max" + tick
+                 + " / " + tick + "memory.max" + tick + " 原文、PostgreSQL 版本与关键参数、"
+                 "映射端口，以及「压测客户端 → 同机回环 → 容器端口映射；无 VPN、无隧道」"
+                 "这一网络事实。显式 " + tick + "BENCH_DB_*" + tick + " 仍可覆盖；"
+                 "两者都没有时才写「未取证」，并由规格守卫拦住测量。")
     lines.append("")
     batch_pairs = [
         num(item["size"]) + " 条用 " + fmt(item["metrics"]["api_batch_size"], 0) + " 条/批"
@@ -582,6 +594,10 @@ def build_markdown(results: dict) -> str:
     lines.append("- " + tick + "docs/checks/env.log" + tick + "：环境探测输出。")
     lines.append("- " + tick + "docs/checks/container-spec.log" + tick + "：容器 CPU / 内存限额、"
                  "数据库版本与关键参数的只读取证输出（含 cgroup 限额的实际生效验证）。")
+    lines.append("- " + tick + "docs/checks/provision.json" + tick + "：环境表四项的结构化取证源——"
+                 "container / nano_cpus / memory_bytes / cpu.max / memory.max 原文、PostgreSQL 版本、"
+                 "shared_buffers、max_connections、映射端口、网络路径与数据库位置；"
+                 "报告优先读它，显式 BENCH_DB_* 覆盖它；不含口令与连接串。")
     lines.append("- " + tick + "docs/checks/metrics.json" + tick + "：报告与日志共用的指标源。")
     lines.append("- " + tick + "docs/checks/verify-report.log" + tick + "：" + tick
                  + "python -m bench.verify" + tick + " 的逐项比对结论。")
@@ -594,7 +610,7 @@ def build_markdown(results: dict) -> str:
     lines.append("## 已知缺口")
     lines.append("")
     lines.append("- 本次实测平台是 " + str(results["env"]["db_cpu_cores"]) + " vCPU / "
-                 + fmt(results["env"]["db_mem_mb"] / 1024.0, 2) + " GiB（" + results["env"]["db_scope"] + "）；"
+                 + fmt(results["env"]["db_mem_mb"] / 1024.0, 2) + " GiB；资源限制：" + results["env"]["db_scope"] + "。"
                  "接口 P95 与日汇总按绝对阈值判定，入库吞吐同时给绝对值与核归一（÷"
                  + str(results["env"]["db_cpu_cores"]) + " 核，参考线 "
                  + num(results["targets"]["ingest_rows_per_s_per_core"]) + " 行/s/核）。"

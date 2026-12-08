@@ -80,17 +80,19 @@ DATABASE_URL=<PostgreSQL 16 连接串>
 | `BENCH_DB_PORT` | 新建容器时映射到本机回环的端口，仅在容器不存在时需要 |
 | `BENCH_PG_PASSWORD` | 新建容器时传给 `POSTGRES_PASSWORD`，只在运行时使用，不落日志 |
 | `BENCH_API_BATCH` | 采集接口单批条数覆盖值，默认按数据量自适应（上限 25 条） |
-| `BENCH_DB_CPU_CORES` | 数据库实例的 vCPU 数，用于核归一判定，本次填 4 |
-| `BENCH_DB_MEM_MB` | 数据库实例内存（MiB），本次填 8192 |
-| `BENCH_DB_CPU_LABEL` | 数据库实例 CPU 说明文字 |
-| `BENCH_DB_OS` | 数据库实例操作系统说明文字 |
-| `BENCH_DB_SCOPE` | 资源限制说明（整机独占 / 容器 cgroup 限额），写进环境表 |
-| `BENCH_NETWORK_PATH` | 报告里「网络路径」一栏的说明文字（不要写主机名或地址） |
-| `BENCH_DB_LOCATION` | 报告里「数据库位置」一栏的说明文字 |
+| `BENCH_DB_CPU_CORES` | 覆盖报告里的数据库 vCPU 数；缺省读 `provision.json` |
+| `BENCH_DB_MEM_MB` | 覆盖报告里的数据库内存（MiB）；缺省读 `provision.json` |
+| `BENCH_DB_CPU_LABEL` | 覆盖数据库 CPU 说明；缺省读 `provision.json` 的 `db_cpu_label` |
+| `BENCH_DB_OS` | 覆盖数据库系统说明；缺省读 `provision.json` 的 `db_os` |
+| `BENCH_DB_SCOPE` | 覆盖资源限制说明；缺省读 `provision.json` 的 `db_scope`（容器 cgroup 限额、宿主共享） |
+| `BENCH_NETWORK_PATH` | 覆盖「网络路径」说明；缺省读 `provision.json` 的 `network_path` |
+| `BENCH_DB_LOCATION` | 覆盖「数据库位置」说明；缺省读 `provision.json` 的 `db_location` |
 
-这些变量只影响报告里的环境描述与判定口径，不参与测量。缺省时报告会标注「未声明」，
-不会拿默认值冒充实测。连接串只在进程内使用：日志里只有 `database_name=loadbench` 这样的库名，
-不写主机、端口、账号或口令；可用 `python -c "import pathlib,re;print(sum(len(re.findall('postgresql',p.read_text(encoding='utf-8',errors='ignore'))) for p in pathlib.Path('docs/checks').glob('*.log')))"` 复核为 0。
+这些变量只影响报告里的环境描述与判定口径，不参与测量。优先顺序是显式 `BENCH_DB_*`、
+`docs/checks/provision.json`、最后才是「未取证」；`bench.all --provision` 会先写这份取证，
+所以正常复跑不需要手工声明规格。只有既没有取证文件也没有环境变量时才写「未取证」，并由
+规格守卫拦住测量，不拿默认值冒充实测。连接串只在进程内使用：日志不写真实主机、账号或口令，只写 `database_name=loadbench` 这样的库名。
+`docs/checks/run-all.log` 会回显 provision 打印的一行占位模板 `postgresql://postgres:<password>@<host>:<port>/loadbench`；尖括号内是占位符，不是真实值，真实连接串在日志中 0 命中。
 
 ## 起库（4 核 8 GB 容器）与规格守卫
 
@@ -105,11 +107,14 @@ python -m bench.provision
 `bench.provision` 用官方 `postgres:16` 镜像，固定 `--cpus=4 --memory=8g`、
 `POSTGRES_DB=loadbench`，映射到本机回环端口，并带上本次实测的 `-c` 参数；随后轮询
 `pg_isready`，把 `docker inspect` 的 NanoCpus / Memory、容器内 `cpu.max` / `memory.max`、
-`pg_settings` 关键项现跑取证写入 `docs/checks/container-spec.log`。它只打印
-`postgresql://postgres:<password>@<host>:<port>/loadbench` 这种占位形态，不打印真实口令。
+`pg_settings` 关键项现跑取证写入 `docs/checks/container-spec.log`，并把同一批事实写成结构化
+`docs/checks/provision.json`：容器名、nano_cpus、memory_bytes、`cpu.max` / `memory.max` 原文、
+PostgreSQL 版本、shared_buffers、max_connections、映射端口、`created_now`，以及
+`network_path`、`db_location`、`db_scope` 三条中立描述。它只打印
+`postgresql://postgres:<password>@<host>:<port>/loadbench` 这种占位形态，不打印真实口令；
+`provision.json` 不含口令与连接串，只记录映射端口数值供报告取证。
 容器已存在但限额不是 4 vCPU / 8 GiB 时直接报错退出；没有 Docker 时也会清晰报错（退出码 2）
-并给出手动起库指引，不会静默降级。需要真实映射端口时执行
-`docker port pg16bench 5432/tcp`，日志与正文只保留 `<port>` 占位。
+并给出手动起库指引，不会静默降级。
 
 规格守卫是 `bench.all` 的第一步：能连到 Docker 就用 `docker inspect` 核对 4 vCPU / 8 GiB；
 拿不到 Docker 时，必须显式导出 `BENCH_DB_CPU_CORES=4` 和 `BENCH_DB_MEM_MB=8192`，且会打印
@@ -118,38 +123,24 @@ python -m bench.provision
 
 ## 一键复跑
 
-两条命令：先起库取证，再测量、校验、出报告。
+一条命令跑完取证、测量、报告、校验与截图：
 
 ```bash
-# 1. 起库或复用 4 vCPU / 8 GiB 容器，并写 docs/checks/container-spec.log
-python -m bench.provision
-
-# 2. 按 provision 打印的模板导出真实连接串；真实值只在运行时使用
-export DATABASE_URL='postgresql://<user>:<password>@<host>:<port>/loadbench'
-export BENCH_DB_CPU_CORES=4
-export BENCH_DB_MEM_MB=8192
-export BENCH_DB_CPU_LABEL='13th Gen Intel Core i9-13900HX（容器限额 4 vCPU）'
-export BENCH_DB_OS='Debian 13 / PostgreSQL 16.16'
-export BENCH_DB_SCOPE='Docker 容器 cgroup 限额 4 vCPU / 8 GiB，宿主机独占'
-export BENCH_DB_LOCATION='同机（Docker 容器，回环地址连映射端口）'
-export BENCH_NETWORK_PATH='压测客户端 → 同机回环 → 容器端口映射（无 VPN、无隧道）'
-
-python -m bench.all
-```
-
-容器已存在、且已导出 `BENCH_PG_PASSWORD` 与 `BENCH_DB_PORT` 时，也可以合成一条：
-
-```bash
+export BENCH_PG_PASSWORD='<password>'   # 仅运行期使用，不落日志
+export BENCH_DB_PORT='<port>'           # 容器已存在时也用它拼连接串
 python -m bench.all --provision
 ```
 
-`python -m bench.all` 按序执行：规格守卫 → 三档测量（`bench.run`，内置六条负向）→
-`bench.render` → `bench.verify` → `pytest` → 六条负向独立复跑 → 截图。任一步非零则整体
-退出非零；截图失败只记 WARN，因为无头浏览器不是基准必需。每步 EXIT 与关键行写入
-`docs/checks/run-all.log`，每个数据量的完整日志仍在 `docs/checks/bench-<数据量>.log`。
+`--provision` 先复用或启动 4 vCPU / 8 GiB 容器并写
+`docs/checks/container-spec.log` 与 `docs/checks/provision.json`，随后：
+规格守卫 → 三档测量（`bench.run`，内置六条负向）→ `bench.render` → `bench.verify` →
+`pytest` → 六条负向独立复跑 → 截图。任一步非零则整体退出非零；截图失败只记 WARN，
+因为无头浏览器不是基准必需。每步 EXIT 与关键行写入 `docs/checks/run-all.log`，
+每个数据量的完整日志仍在 `docs/checks/bench-<数据量>.log`。
 
-环境变量是本次实测值；`BENCH_DB_*` 缺省也能跑，报告会标「未声明」，但规格守卫会要求
-显式 4 / 8192（或容器取证）才放行。
+已有 `DATABASE_URL` 且容器已起好时，可只跑 `python -m bench.all`；此时环境表四项仍从
+上次的 `provision.json` 读取。两条命令的分步形式（`python -m bench.provision` 再
+`python -m bench.all`）等价，保留给需要单独排查看库步骤的场景。
 
 ### 可选的分步排查
 
@@ -221,10 +212,11 @@ HTTP/1.1 长连接客户端打批量写入接口是 461 请求/s（P50 84 ms）�
 - `docs/checks/bench-10000.log`、`bench-100000.log`、`bench-500000.log`：真实运行日志，
   每条指标一行 `metric 名称=值`。
 - `docs/checks/bench-run.log`：本次全量复跑的完整控制台输出（三个数据量 + 负向用例）。
-- `docs/checks/run-all.log`：`python -m bench.all` 各步（规格守卫 + 测量链六步）的 EXIT、耗时与关键输出，末行 `run-all: PASS`。
+- `docs/checks/run-all.log`：`python -m bench.all` 各步（加 `--provision` 时 8 步：provision、spec-check、run、render、verify、pytest、negative、screenshots）的 EXIT、耗时与关键输出，末行 `run-all: PASS`。
 - `docs/checks/spec-check.log`：规格守卫的逐行判定（容器限额或环境变量声明）。
 - `docs/checks/spec-check-24core.log`、`spec-check-fallback.log`、`provision-nodocker.log`：24 核声明 FAIL、无容器 4/8 WARN、无 Docker EXIT=2 的真实输出。
 - `docs/checks/container-spec.log`：`bench.provision` 现跑的容器 CPU / 内存限额、`pg_settings` 与数据库版本取证。
+- `docs/checks/provision.json`：同一批事实的结构化版本，报告环境表四项（CPU、资源限制、网络路径、数据库位置）优先读它；不含口令与连接串。
 - `docs/checks/env.log`：环境探测原始输出，含数据库版本、关键参数与本次实测的往返 P50/P95。
 - `docs/checks/bench-negative.log`：负向用例的期望值与实测值。
 - `docs/checks/metrics.json`：报告与日志共用的指标源。
